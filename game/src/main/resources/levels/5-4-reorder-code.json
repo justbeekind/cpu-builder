@@ -151,12 +151,12 @@
     {"name": "small words", "registers": {"t0": "0x100"}, "memory": {"0x100": 7, "0x104": 11, "0x108": 13}},
     {"name": "negative and large words", "registers": {"t0": "0x100"}, "memory": {"0x100": -50, "0x104": 1000, "0x108": 123456}}
   ],
-  "limits": {"maxCycles": 11},
   "program": {
     "starter": "lw t1, 0(t0)\nlw t2, 4(t0)\nadd t3, t1, t2\nsw t3, 12(t0)\nlw t4, 8(t0)\nadd t5, t1, t4\nsw t5, 16(t0)\n",
     "solution": "lw t1, 0(t0)\nlw t2, 4(t0)\nlw t4, 8(t0)\nadd t3, t1, t2\nsw t3, 12(t0)\nadd t5, t1, t4\nsw t5, 16(t0)\n",
     "allowed": ["add", "sub", "and", "or", "lw", "sw", "beq"],
     "checkMemory": ["0x10C", "0x110"],
-    "maxInstructions": 7
+    "maxInstructions": 7,
+    "maxCycles": 11
   }
 }

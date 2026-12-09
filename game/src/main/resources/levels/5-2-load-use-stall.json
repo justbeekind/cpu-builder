@@ -8,7 +8,7 @@
   "hints": [
     "The hazard unit compares the register that the load in ID/EX will write with the registers that the instruction in IF/ID reads.",
     "When it finds a load-use hazard it freezes the PC and IF/ID and asks for a bubble in ID/EX through its Stall output.",
-    "Connect ID/EX MemRead and ID/EX Instruction[11-7] to ID/EX.MemRead and ID/EX.rd, IF/ID Instruction[19-15] and Instruction[24-20] to IF/ID.rs1 and IF/ID.rs2, and the control unit MemWrite to MemWrite. Connect PCWrite to input A of pcWriteOr, IF/IDWrite to Write of IF/ID, and Stall to input A of flushOr."
+    "Connect ID/EX MemRead and ID/EX Instruction[11-7] to ID/EX.MemRead and ID/EX.rd, IF/ID Instruction[19-15] and Instruction[24-20] to IF/ID.rs1 and IF/ID.rs2, and the control unit's MemWrite to MemWrite. Connect PCWrite to input A of the OR gate in front of the PC's Write input, IF/IDWrite to Write of IF/ID, and Stall to input A of the OR gate in front of the Flush input of ID/EX."
   ],
   "preplaced": [
     {"id": "pc", "part": "PcStall", "x": 9, "y": 16, "locked": true},

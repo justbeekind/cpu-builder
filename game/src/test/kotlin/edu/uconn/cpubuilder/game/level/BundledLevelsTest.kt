@@ -1,5 +1,10 @@
 package edu.uconn.cpubuilder.game.level
 
+import edu.uconn.cpubuilder.core.components.Extended
+import edu.uconn.cpubuilder.core.components.Forwarding
+import edu.uconn.cpubuilder.core.components.Pipelined
+import edu.uconn.cpubuilder.core.components.SingleCycle
+import java.lang.reflect.Modifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -37,6 +42,68 @@ class BundledLevelsTest {
         for (level in levels) {
             assertEquals(true, level.hints.size in 2..3, level.id)
             assertEquals(true, level.lecture.isNotBlank(), level.id)
+        }
+    }
+
+    @Test
+    fun `loadBundled returns every bundled level with no problems`() {
+        val bundled = LevelLoader.loadBundled()
+        assertEquals(levels, bundled.levels)
+        assertEquals(emptyList(), bundled.problems)
+    }
+
+    private fun files(index: String, vararg entries: Pair<String, String>): (String) -> String {
+        val map = mapOf("/levels/index.json" to index) + entries.associate { "/levels/${it.first}" to it.second }
+        return { path -> map[path] ?: throw LevelException("${path.removePrefix("/")} is missing.") }
+    }
+
+    private val good = levelJson.encodeToString(Level.serializer(), wireLevel())
+
+    @Test
+    fun `a broken level file is reported and the others still load`() {
+        val bundled = LevelLoader.loadBundled(
+            files(
+                """["ok.json", "broken.json", "invalid.json", "gone.json", "again.json"]""",
+                "ok.json" to good,
+                "broken.json" to "{ not json",
+                "invalid.json" to good.replace("\"era\": 1", "\"era\": 9").replace("x-1", "x-2"),
+                "again.json" to good,
+            ),
+        )
+        assertEquals(listOf("x-1"), bundled.levels.map { it.id })
+        assertEquals(4, bundled.problems.size)
+        assertEquals(true, bundled.problems[0].startsWith("levels/broken.json: The level file is malformed"))
+        assertEquals("levels/invalid.json: The era must be from 1 to 6.", bundled.problems[1])
+        assertEquals("levels/gone.json is missing.", bundled.problems[2])
+        assertEquals(true, bundled.problems[3].startsWith("levels/again.json: another level file already uses the id `x-1`"))
+    }
+
+    @Test
+    fun `a missing or malformed index is one problem and no levels`() {
+        val missing = LevelLoader.loadBundled { throw LevelException("levels/index.json is missing.") }
+        assertEquals(BundledLevels(emptyList(), listOf("levels/index.json is missing.")), missing)
+        val malformed = LevelLoader.loadBundled(files("{ nope"))
+        assertEquals(emptyList(), malformed.levels)
+        assertEquals(1, malformed.problems.size)
+        assertEquals(true, malformed.problems.single().startsWith("levels/index.json is malformed"))
+    }
+
+    private fun constantIds(holder: Any): List<String> =
+        holder.javaClass.declaredFields.filter { Modifier.isStatic(it.modifiers) && it.type == String::class.java }
+            .map { it.also { field -> field.isAccessible = true }.get(null) as String }
+
+    private val ordinaryWords = setOf("control", "registers", "four")
+
+    @Test
+    fun `level text names blocks the way the board shows them, never by internal id`() {
+        val internalIds = listOf(SingleCycle, Extended, Pipelined, Forwarding).flatMap(::constantIds)
+        assertEquals(true, "pcWriteOr" in internalIds && "pc" in internalIds && "targetMux" in internalIds)
+        for (level in levels) {
+            val ids = (internalIds + level.preplaced.map { it.id }) - ordinaryWords
+            for (text in listOf(level.brief) + level.hints) {
+                val leaked = ids.filter { Regex("(?<![\\w.])${Regex.escape(it)}(?![\\w])").containsMatchIn(text) }
+                assertEquals(emptyList(), leaked, "${level.id}: $text")
+            }
         }
     }
 }

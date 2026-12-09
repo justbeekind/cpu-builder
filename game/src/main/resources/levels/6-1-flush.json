@@ -6,9 +6,9 @@
   "kind": "WIRE",
   "lecture": "3.7",
   "hints": [
-    "A taken branch is the output of the AND gate in the MEM stage. When it is 1, flush IF/ID, ID/EX and EX/MEM so the three wrong instructions turn into bubbles.",
+    "A taken branch shows up as a 1 on the output of the AND gate in the MEM stage that decides whether the branch is taken. When it is 1, flush IF/ID, ID/EX and EX/MEM so the three wrong instructions turn into bubbles.",
     "ID/EX is also flushed by the hazard unit's Stall, so combine Stall and the branch signal with an OR gate. The PC needs the same treatment: PCWrite from the hazard unit, or the branch signal.",
-    "Remove the wires from hazardUnit Stall to Flush of ID/EX and from hazardUnit PCWrite to Write of the PC. Wire branchAnd Out to Flush of IF/ID and EX/MEM. Connect Stall and branchAnd Out to inputs A and B of flushOr, and its Out to Flush of ID/EX. Connect PCWrite and branchAnd Out to inputs A and B of pcWriteOr, and its Out to Write of the PC. The second gate matters when a load and its use sit behind a taken branch: the hazard unit asks for a stall in the same cycle the branch is taken, and the PC must still load the branch target."
+    "Remove the wires from the Hazard unit's Stall to Flush of ID/EX and from its PCWrite to Write of the PC. Wire the Out of the branch AND gate to Flush of IF/ID and EX/MEM. Place one OR gate for ID/EX: connect Stall and the branch AND gate's Out to its inputs A and B, and its Out to Flush of ID/EX. Place the other OR gate for the PC: connect PCWrite and the branch AND gate's Out to its inputs A and B, and its Out to Write of the PC. The PC's gate matters when a load and its use sit behind a taken branch: the hazard unit asks for a stall in the same cycle the branch is taken, and the PC must still load the branch target."
   ],
   "palette": [
     {"part": "OrGate", "count": 2}

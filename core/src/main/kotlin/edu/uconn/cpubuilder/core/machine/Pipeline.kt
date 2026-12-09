@@ -23,6 +23,30 @@ internal fun Program.holds(address: Int): Boolean {
     return offset >= 0 && offset % 4 == 0 && offset / 4 < words.size
 }
 
+sealed interface PipelineStatus {
+    /** No pipeline registers on the board. */
+    data object None : PipelineStatus
+
+    /** Exactly one register per stage. */
+    data object Complete : PipelineStatus
+
+    data class Incomplete(val missing: List<Stage>, val duplicated: List<Stage>) : PipelineStatus
+}
+
+fun pipelineStatus(circuit: Circuit): PipelineStatus {
+    val counts = Stage.entries.associateWith { stage ->
+        circuit.components.values.count { it is PipelineRegister && it.stage == stage }
+    }
+    return when {
+        counts.values.all { it == 0 } -> PipelineStatus.None
+        counts.values.all { it == 1 } -> PipelineStatus.Complete
+        else -> PipelineStatus.Incomplete(
+            missing = counts.filterValues { it == 0 }.keys.toList(),
+            duplicated = counts.filterValues { it > 1 }.keys.toList(),
+        )
+    }
+}
+
 /**
  * Follows instructions through a circuit that has exactly one pipeline register per stage boundary.
  * It watches the PC and each register's Write and Flush inputs; it does not look at the data.

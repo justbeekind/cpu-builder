@@ -1,5 +1,6 @@
 package edu.uconn.cpubuilder.state
 
+import edu.uconn.cpubuilder.game.level.BundledLevels
 import edu.uconn.cpubuilder.game.level.Level
 import edu.uconn.cpubuilder.game.level.LevelLoader
 import edu.uconn.cpubuilder.game.progress.SaveFile
@@ -13,7 +14,7 @@ sealed interface Screen {
     data object Sandbox : Screen
 }
 
-data class AppState(val screen: Screen, val levels: List<Level>, val save: SaveFile) {
+data class AppState(val screen: Screen, val levels: List<Level>, val save: SaveFile, val problems: List<String> = emptyList()) {
     /** A level is open when it is the first, or the one before it is completed. */
     fun isUnlocked(index: Int) = index == 0 || save.levels[levels[index - 1].id]?.completed == true
 }
@@ -27,11 +28,18 @@ sealed interface AppEvent {
 }
 
 class AppStateHolder(
-    levels: List<Level> = LevelLoader.loadAll(),
+    levels: List<Level>,
     val store: SaveStore = SaveStore(),
     start: Screen = Screen.LevelSelect,
+    problems: List<String> = emptyList(),
 ) {
-    private val mutableState = MutableStateFlow(AppState(start, levels, store.load()))
+    constructor(
+        store: SaveStore = SaveStore(),
+        start: Screen = Screen.LevelSelect,
+        bundled: BundledLevels = LevelLoader.loadBundled(),
+    ) : this(bundled.levels, store, start, bundled.problems)
+
+    private val mutableState = MutableStateFlow(AppState(start, levels, store.load(), problems))
     val state: StateFlow<AppState> = mutableState
 
     fun send(event: AppEvent) {

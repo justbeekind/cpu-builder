@@ -7,6 +7,7 @@ import edu.uconn.cpubuilder.core.asm.assemble
 import edu.uconn.cpubuilder.core.circuit.Circuit
 import edu.uconn.cpubuilder.core.circuit.CircuitError
 import edu.uconn.cpubuilder.core.cpu.CpuState
+import edu.uconn.cpubuilder.core.cpu.Outcome
 import edu.uconn.cpubuilder.core.cpu.ReferenceCpu
 import edu.uconn.cpubuilder.core.isa.Format
 import edu.uconn.cpubuilder.core.isa.Registers
@@ -14,6 +15,9 @@ import edu.uconn.cpubuilder.core.isa.decode
 import edu.uconn.cpubuilder.core.isa.immediate
 import edu.uconn.cpubuilder.core.machine.CircuitRun
 import edu.uconn.cpubuilder.core.machine.MachineView
+import edu.uconn.cpubuilder.core.machine.PipelineStatus
+import edu.uconn.cpubuilder.core.machine.haltCycle
+import edu.uconn.cpubuilder.core.machine.pipelineStatus
 import edu.uconn.cpubuilder.game.level.Compare
 import edu.uconn.cpubuilder.game.level.EncodeKind
 import edu.uconn.cpubuilder.game.level.EncodeTask
@@ -50,6 +54,13 @@ sealed interface Verdict {
     data class NotAllowed(val line: Int, val mnemonic: String) : Verdict
     data class TooLong(val limit: Int, val actual: Int) : Verdict
     data class DidNotFinish(val test: String, val cycles: Int) : Verdict
+
+    /** The program gave the right result but took [actual] cycles on [test]; the level allows [limit]. */
+    data class TooSlow(val test: String, val limit: Int, val actual: Int) : Verdict
+    data class TooManyParts(val limit: Int, val actual: Int) : Verdict
+
+    /** The board has some but not exactly one of each pipeline register; the lists hold stage labels such as "IF/ID". */
+    data class IncompletePipeline(val missing: List<String>, val duplicated: List<String>) : Verdict
 }
 
 /** Runs a level's tests on a single-cycle or pipelined circuit and judges the result against the reference CPU. Levels must already pass `LevelLoader.validate`. */
@@ -57,10 +68,17 @@ object TestBench {
     fun run(level: Level, circuit: Circuit, playerProgram: String = ""): Verdict {
         val errors = circuit.check()
         if (errors.isNotEmpty()) return Verdict.WiringError(errors)
+        if (level.kind == LevelKind.ENCODE) throw IllegalArgumentException("ENCODE levels have no circuit to run; use check")
+        if (level.kind != LevelKind.PROGRAM) {
+            level.limits.maxParts?.let { if (circuit.components.size > it) return Verdict.TooManyParts(it, circuit.components.size) }
+        }
+        val pipeline = pipelineStatus(circuit)
+        if (pipeline is PipelineStatus.Incomplete) {
+            return Verdict.IncompletePipeline(pipeline.missing.map { it.label }, pipeline.duplicated.map { it.label })
+        }
         return when (level.kind) {
-            LevelKind.WIRE, LevelKind.TABLE -> runInstructionByInstruction(level, circuit)
             LevelKind.PROGRAM -> runProgram(level, circuit, playerProgram)
-            LevelKind.ENCODE -> throw IllegalArgumentException("ENCODE levels have no circuit to run; use check")
+            else -> runInstructionByInstruction(level, circuit, pipeline)
         }
     }
 
@@ -89,7 +107,7 @@ private fun assembleTrusted(source: String): Program = when (val result = assemb
     is AssemblyResult.Failure -> error("level program does not assemble: ${result.errors}")
 }
 
-private fun runInstructionByInstruction(level: Level, circuit: Circuit): Verdict {
+private fun runInstructionByInstruction(level: Level, circuit: Circuit, pipeline: PipelineStatus): Verdict {
     var cycles = 0
     var instructions = 0
     for (test in level.tests) {
@@ -97,14 +115,10 @@ private fun runInstructionByInstruction(level: Level, circuit: Circuit): Verdict
         val start = test.startState()
         val reference = ReferenceCpu.run(program, start, level.limits.maxCycles).states
         val run = CircuitRun(circuit, program, start)
-        if (run[0].stages != null) {
+        if (pipeline == PipelineStatus.Complete) {
             val compare = level.compare - Compare.PC
             missingPart(run[0].machine, compare)?.let { return Verdict.Fail(test.name, 0, it, atEnd = true) }
-            var n = 0
-            while (!run.isHalted(n)) {
-                if (n == level.limits.maxCycles) return Verdict.DidNotFinish(test.name, n)
-                n++
-            }
+            val n = run.haltCycle(level.limits.maxCycles) ?: return Verdict.DidNotFinish(test.name, level.limits.maxCycles)
             difference(reference.last(), run[n].machine, compare)?.let { return Verdict.Fail(test.name, n, it, atEnd = true) }
             cycles += n
         } else {
@@ -134,20 +148,20 @@ private fun runProgram(level: Level, circuit: Circuit, playerProgram: String): V
 
     val solution = assembleTrusted(task.solution)
     var cycles = 0
+    var instructions = 0
     for (test in level.tests) {
         val start = test.startState()
         val run = CircuitRun(circuit, player, start)
-        var n = 0
-        while (!run.isHalted(n)) {
-            if (n == level.limits.maxCycles) return Verdict.DidNotFinish(test.name, n)
-            n++
-        }
+        val n = run.haltCycle(level.limits.maxCycles) ?: return Verdict.DidNotFinish(test.name, level.limits.maxCycles)
         val expected = ReferenceCpu.run(solution, start, level.limits.maxCycles).states.last()
         finalDifference(expected, run[n].machine, task.checkRegisters, task.checkMemory)
             ?.let { return Verdict.Fail(test.name, n, it) }
+        task.maxCycles?.let { if (n > it) return Verdict.TooSlow(test.name, it, n) }
+        val executed = ReferenceCpu.run(player, start, level.limits.maxCycles)
         cycles += n
+        instructions += if (executed.outcome == Outcome.Halted) executed.states.lastIndex else n
     }
-    return Verdict.Pass(score(cycles, cycles, circuit))
+    return Verdict.Pass(score(cycles, instructions, circuit))
 }
 
 private fun missingPart(view: MachineView, compare: List<Compare>): Difference? = when {

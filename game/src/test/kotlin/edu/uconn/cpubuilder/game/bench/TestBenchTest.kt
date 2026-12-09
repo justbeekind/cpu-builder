@@ -1,6 +1,8 @@
 package edu.uconn.cpubuilder.game.bench
 
 import edu.uconn.cpubuilder.core.asm.AsmError
+import edu.uconn.cpubuilder.core.asm.AssemblyResult
+import edu.uconn.cpubuilder.core.asm.assemble
 import edu.uconn.cpubuilder.core.circuit.Circuit
 import edu.uconn.cpubuilder.core.circuit.CircuitError
 import edu.uconn.cpubuilder.core.circuit.PortRef
@@ -9,10 +11,12 @@ import edu.uconn.cpubuilder.core.components.Adder
 import edu.uconn.cpubuilder.core.components.Constant
 import edu.uconn.cpubuilder.core.components.ControlRow
 import edu.uconn.cpubuilder.core.components.MainControl
+import edu.uconn.cpubuilder.core.components.PipelineRegister
 import edu.uconn.cpubuilder.core.components.SingleCycle
 import edu.uconn.cpubuilder.core.components.forwardingDatapath
 import edu.uconn.cpubuilder.core.components.pipelinedDatapath
 import edu.uconn.cpubuilder.core.components.singleCycleDatapath
+import edu.uconn.cpubuilder.core.cpu.ReferenceCpu
 import edu.uconn.cpubuilder.game.level.Compare
 import edu.uconn.cpubuilder.game.level.Level
 import edu.uconn.cpubuilder.game.level.LevelKind
@@ -20,6 +24,7 @@ import edu.uconn.cpubuilder.game.level.LevelLoader
 import edu.uconn.cpubuilder.game.level.LevelTest
 import edu.uconn.cpubuilder.game.level.Limits
 import edu.uconn.cpubuilder.game.level.circuit
+import edu.uconn.cpubuilder.game.level.startState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -283,5 +288,62 @@ class PipelinedBenchTest {
     fun `the pc is not compared on a pipeline`() {
         val noPc = level.copy(compare = listOf(Compare.PC))
         assertIs<Verdict.Pass>(TestBench.run(noPc, pipelinedDatapath()))
+    }
+
+    private fun without(circuit: Circuit, id: String) =
+        Circuit(circuit.components - id, circuit.wires.filter { id !in listOf(it.from.component, it.to.component) })
+
+    @Test
+    fun `a pipeline without MEM-WB is incomplete instead of being judged as single-cycle`() {
+        val verdict = TestBench.run(level, without(forwardingDatapath(), "memWb"))
+        assertEquals(Verdict.IncompletePipeline(missing = listOf("MEM/WB"), duplicated = emptyList()), verdict)
+    }
+
+    @Test
+    fun `a second IF-ID register is reported as duplicated`() {
+        val full = forwardingDatapath()
+        val circuit = Circuit(full.components + ("ifId2" to PipelineRegister.ifId()), full.wires)
+        assertEquals(Verdict.IncompletePipeline(missing = emptyList(), duplicated = listOf("IF/ID")), TestBench.run(level, circuit))
+    }
+
+    @Test
+    fun `an incomplete pipeline is reported for table and program levels too`() {
+        val broken = without(forwardingDatapath(), "exMem")
+        val expected = Verdict.IncompletePipeline(missing = listOf("EX/MEM"), duplicated = emptyList())
+        assertEquals(expected, TestBench.run(level.copy(kind = LevelKind.TABLE), broken))
+        val sum = LevelLoader.loadAll().first { it.id == "3-4-sum-array" }
+        assertEquals(expected, TestBench.run(sum, broken, sum.program!!.solution))
+    }
+
+    @Test
+    fun `a program level on a single-cycle board has a CPI of one`() {
+        val sum = LevelLoader.loadAll().first { it.id == "3-4-sum-array" }
+        val solution = sum.program!!.solution
+        val program = (assemble(solution) as AssemblyResult.Success).program
+        val instructions = sum.tests.sumOf { ReferenceCpu.run(program, it.startState()).states.lastIndex }
+        val single = assertIs<Verdict.Pass>(TestBench.run(sum, sum.circuit(), solution))
+        assertEquals(instructions, single.score.cycles)
+        assertEquals(1.0, single.score.cpi)
+    }
+
+    @Test
+    fun `a program that is right but over the cycle budget is too slow, a wrong one is not`() {
+        val sum = LevelLoader.loadAll().first { it.id == "3-4-sum-array" }
+        val task = sum.program!!
+        val budget = sum.copy(program = task.copy(maxCycles = 5))
+        val verdict = assertIs<Verdict.TooSlow>(TestBench.run(budget, budget.circuit(), task.solution))
+        assertEquals(5, verdict.limit)
+        assertEquals(sum.tests.first().name, verdict.test)
+        assertTrue(verdict.actual > 5)
+        assertIs<Verdict.Fail>(TestBench.run(budget, budget.circuit(), "addi a0, x0, 1"))
+    }
+
+    @Test
+    fun `a board over the part limit is rejected before running`() {
+        val limited = level.copy(limits = Limits(maxCycles = 60, maxParts = 20))
+        assertEquals(Verdict.TooManyParts(limit = 20, actual = 26), TestBench.run(limited, forwardingDatapath()))
+        assertIs<Verdict.Pass>(TestBench.run(level.copy(limits = Limits(maxCycles = 60, maxParts = 26)), forwardingDatapath()))
+        val table = limited.copy(kind = LevelKind.TABLE)
+        assertEquals(Verdict.TooManyParts(20, 26), TestBench.run(table, forwardingDatapath()))
     }
 }

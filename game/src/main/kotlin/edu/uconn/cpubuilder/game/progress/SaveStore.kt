@@ -46,11 +46,21 @@ class SaveStore(private val file: Path = defaultPath()) {
         }
     }
 
-    fun save(saveFile: SaveFile) {
-        Files.createDirectories(file.toAbsolutePath().parent)
+    /** Writes the save file; returns false, leaving any previous file as it was, when the disk refuses. */
+    fun save(saveFile: SaveFile): Boolean {
         val temp = file.resolveSibling("${file.fileName}.tmp")
-        Files.writeString(temp, saveJson.encodeToString(saveFile))
-        Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING)
+        return try {
+            Files.createDirectories(file.toAbsolutePath().parent)
+            Files.writeString(temp, saveJson.encodeToString(saveFile))
+            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING)
+            true
+        } catch (e: IOException) {
+            try {
+                Files.deleteIfExists(temp)
+            } catch (_: IOException) {
+            }
+            false
+        }
     }
 
     private fun quarantine() {

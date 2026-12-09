@@ -27,6 +27,7 @@ class CircuitRun(
     initial: CpuState = CpuState.initial(pc = program.baseAddress),
 ) {
     private val simulator = Simulator(circuit)
+    val pipeline: PipelineStatus = pipelineStatus(circuit)
     private val tracker = PipelineTracker(circuit, program)
     private val evaluated = mutableListOf<Cycle>()
     private val cycles = mutableListOf<TraceCycle>()
@@ -58,12 +59,18 @@ class CircuitRun(
 
     /**
      * Single-cycle: the PC has reached the end of the program. Pipelined: the PC has left the
-     * program and every stage has drained.
+     * program and every stage has drained. A board with a missing or duplicated pipeline register never halts.
      */
     fun isHalted(index: Int): Boolean {
         val cycle = this[index]
         val pc = cycle.machine.pc
-        val stages = cycle.stages ?: return pc == end
-        return pc != null && !program.holds(pc) && stages.isEmpty
+        return when (pipeline) {
+            PipelineStatus.None -> pc == end
+            PipelineStatus.Complete -> pc != null && !program.holds(pc) && cycle.stages!!.isEmpty
+            is PipelineStatus.Incomplete -> false
+        }
     }
 }
+
+/** The first cycle index in 0..[limit] at which the run is halted, or null. */
+fun CircuitRun.haltCycle(limit: Int): Int? = (0..limit).firstOrNull(::isHalted)

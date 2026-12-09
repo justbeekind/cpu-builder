@@ -14,7 +14,7 @@ internal fun wireLevel() = Level(
     brief = "Brief.",
     kind = LevelKind.WIRE,
     palette = listOf(PaletteEntry("Adder", 1)),
-    preplaced = listOf(PlacedPart("pc", "Pc", 0, 0), PlacedPart("adder", "Adder", 5, 0)),
+    preplaced = listOf(PlacedPart("pc", "Pc", 0, 0, locked = true), PlacedPart("adder", "Adder", 5, 0, locked = true)),
     wires = listOf(WireSpec("pc.Out", "adder.A")),
     compare = listOf(Compare.PC),
     tests = listOf(fetchTest),
@@ -144,7 +144,11 @@ class LevelLoaderTest {
 
     private fun tableLevel(task: TableTask?, block: String = "control") = wireLevel().copy(
         kind = LevelKind.TABLE,
-        preplaced = listOf(PlacedPart("control", "MainControl", 0, 0), PlacedPart("aluControl", "AluControl", 4, 0), PlacedPart("pc", "Pc", 8, 0)),
+        preplaced = listOf(
+            PlacedPart("control", "MainControl", 0, 0, locked = true),
+            PlacedPart("aluControl", "AluControl", 4, 0, locked = true),
+            PlacedPart("pc", "Pc", 8, 0, locked = true),
+        ),
         wires = emptyList(),
         table = task?.copy(block = block),
     )
@@ -200,6 +204,75 @@ class LevelLoaderTest {
         assertTrue(LevelLoader.validate(encode(EncodeTask(EncodeKind.TO_ASSEMBLY, "hello"))).mention("not a 32-bit hex word"))
         assertTrue(LevelLoader.validate(encode(EncodeTask(EncodeKind.TO_ASSEMBLY, "0xFFFFFFFF"))).mention("not a valid instruction"))
         assertTrue(LevelLoader.validate(encode(EncodeTask(EncodeKind.IMMEDIATE, "nope"))).mention("not a 32-bit hex word"))
+    }
+
+    @Test
+    fun `the era must be 1 to 6`() {
+        assertTrue(LevelLoader.validate(wireLevel().copy(era = 0)).mention("era must be from 1 to 6"))
+        assertTrue(LevelLoader.validate(wireLevel().copy(era = 7)).mention("era must be from 1 to 6"))
+    }
+
+    @Test
+    fun `test names must be unique and programs non-empty`() {
+        val twice = wireLevel().copy(tests = listOf(fetchTest, fetchTest))
+        assertTrue(LevelLoader.validate(twice).mention("Two tests are named `four`"))
+        val empty = wireLevel().copy(tests = listOf(LevelTest("blank", "# nothing\n")))
+        assertTrue(LevelLoader.validate(empty).mention("Test `blank` has an empty program"))
+    }
+
+    @Test
+    fun `a table block must be locked`() {
+        val level = tableLevel(TableTask("control", listOf("0110011")))
+        val unlocked = level.copy(
+            preplaced = level.preplaced.map { if (it.id == "control") it.copy(locked = false) else it },
+            palette = level.palette + PaletteEntry("MainControl", 1),
+        )
+        assertTrue(LevelLoader.validate(unlocked).mention("table block `control` must be locked"))
+    }
+
+    @Test
+    fun `an unlocked preplaced part needs room in the palette`() {
+        val level = wireLevel()
+        fun unlockedPc(count: Int?) = level.copy(
+            preplaced = listOf(PlacedPart("pc", "Pc", 0, 0), PlacedPart("adder", "Adder", 5, 0, locked = true)),
+            palette = listOfNotNull(count?.let { PaletteEntry("Pc", it) }),
+            wires = emptyList(),
+        )
+        assertTrue(LevelLoader.validate(unlockedPc(null)).mention("1 unlocked `Pc` but the palette allows 0"))
+        assertEquals(emptyList(), LevelLoader.validate(unlockedPc(1)))
+    }
+
+    @Test
+    fun `program levels must list the allowed instructions and may set a cycle budget`() {
+        assertTrue(LevelLoader.validate(programLevel(task.copy(allowed = emptyList()))).mention("allowed instructions"))
+        assertTrue(LevelLoader.validate(programLevel(task.copy(maxCycles = 0))).mention("cycle budget must be positive"))
+        assertEquals(emptyList(), LevelLoader.validate(programLevel(task.copy(maxCycles = 12))))
+    }
+
+    @Test
+    fun `immediate and assembly prompts must be instruction words`() {
+        fun encode(vararg tasks: EncodeTask) = wireLevel().copy(kind = LevelKind.ENCODE, encode = tasks.toList(), tests = emptyList())
+        assertTrue(LevelLoader.validate(encode(EncodeTask(EncodeKind.IMMEDIATE, "0xFFFFFFFF"))).mention("not a valid instruction"))
+    }
+
+    @Test
+    fun `a branch or jump prompt must be answerable`() {
+        fun problems(word: Int) = LevelLoader.validate(
+            wireLevel().copy(
+                kind = LevelKind.ENCODE,
+                tests = emptyList(),
+                encode = listOf(EncodeTask(EncodeKind.TO_ASSEMBLY, "0x%08X".format(word))),
+            ),
+        )
+        fun beq(o: Int): Int = ((o shr 12 and 1) shl 31) or ((o shr 5 and 0x3F) shl 25) or ((o shr 1 and 0xF) shl 8) or
+            ((o shr 11 and 1) shl 7) or 0x63
+        fun jal(o: Int): Int = ((o shr 20 and 1) shl 31) or ((o shr 1 and 0x3FF) shl 21) or ((o shr 11 and 1) shl 20) or
+            (o and 0xFF000) or 0x6F
+        assertEquals(emptyList(), problems(beq(-16)))
+        assertTrue(problems(beq(6)).mention("not a multiple of 4"))
+        assertTrue(problems(jal(4098)).mention("not a multiple of 4 or is more than 4096 bytes away"))
+        assertTrue(problems(jal(8192)).mention("more than 4096 bytes away"))
+        assertTrue(problems(beq(4092)).isEmpty())
     }
 
     @Test

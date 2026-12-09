@@ -97,4 +97,21 @@ class SaveStoreTest {
         assertEquals(LevelProgress(completed = true), fresh.levels.getValue("b"))
         assertEquals(null, fresh.levels.getValue("b").best)
     }
+
+    @Test
+    fun `a save that cannot be written returns false and keeps the old file`() {
+        val store = SaveStore(file)
+        val old = SaveFile(mapOf("1-1-fetch" to LevelProgress(completed = true)))
+        assertTrue(store.save(old))
+        Files.createDirectory(file.resolveSibling("save.json.tmp"))
+        assertFalse(store.save(SaveFile()))
+        assertEquals(old, store.load())
+    }
+
+    @Test
+    fun `a save whose parent cannot be created returns false`() {
+        val notADirectory = Files.createFile(directory.resolve("plain-file"))
+        assertFalse(SaveStore(notADirectory.resolve("save.json")).save(SaveFile()))
+        assertTrue(Files.isRegularFile(notADirectory))
+    }
 }

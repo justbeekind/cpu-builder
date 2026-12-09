@@ -66,6 +66,7 @@ data class ProgramTask(
     val checkRegisters: List<String> = emptyList(),
     val checkMemory: List<String> = emptyList(),
     val maxInstructions: Int? = null,
+    val maxCycles: Int? = null,
 )
 
 @Serializable

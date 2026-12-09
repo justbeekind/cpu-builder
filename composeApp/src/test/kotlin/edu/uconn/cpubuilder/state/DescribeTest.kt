@@ -104,6 +104,26 @@ class DescribeTest {
     }
 
     @Test
+    fun `budget, part limit and pipeline verdicts read as sentences`() {
+        assertEquals(
+            "Test \"x\": the program is correct but took 13 cycles; the limit is 11.",
+            describe(Verdict.TooSlow("x", 11, 13), sum),
+        )
+        assertEquals(
+            "This board uses 21 parts; the limit for this level is 19.",
+            describe(Verdict.TooManyParts(19, 21), fetch),
+        )
+        assertEquals(
+            "The pipeline needs exactly one IF/ID, ID/EX, EX/MEM and MEM/WB register. Missing: MEM/WB.",
+            describe(Verdict.IncompletePipeline(listOf("MEM/WB"), emptyList()), fetch),
+        )
+        assertEquals(
+            "The pipeline needs exactly one IF/ID, ID/EX, EX/MEM and MEM/WB register. There are two IF/ID registers.",
+            describe(Verdict.IncompletePipeline(emptyList(), listOf("IF/ID")), fetch),
+        )
+    }
+
+    @Test
     fun `pass reports the score`() {
         assertEquals(
             "All 3 tests pass. 41 cycles, CPI 1.00, 18 parts.",

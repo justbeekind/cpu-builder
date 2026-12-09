@@ -1,6 +1,7 @@
 package edu.uconn.cpubuilder.state
 
 import edu.uconn.cpubuilder.game.bench.Score
+import edu.uconn.cpubuilder.game.level.BundledLevels
 import edu.uconn.cpubuilder.game.level.LevelLoader
 import edu.uconn.cpubuilder.game.progress.LevelProgress
 import edu.uconn.cpubuilder.game.progress.SaveFile
@@ -53,5 +54,16 @@ class AppStateHolderTest {
     fun `the sandbox opens whatever the progress`() {
         app.send(AppEvent.OpenSandbox)
         assertEquals(Screen.Sandbox, state.screen)
+    }
+
+    @Test
+    fun `problems from the level loader reach the state and the good levels still open`() {
+        val problems = listOf("levels/x.json: The era must be from 1 to 6.")
+        val holder = AppStateHolder(store = store, bundled = BundledLevels(levels.take(2), problems))
+        assertEquals(problems, holder.state.value.problems)
+        assertEquals(2, holder.state.value.levels.size)
+        assertEquals(emptyList(), app.state.value.problems)
+        val none = AppStateHolder(store = store, bundled = BundledLevels(emptyList(), listOf("levels/index.json is missing.")))
+        assertEquals(emptyList(), none.state.value.levels)
     }
 }

@@ -12,14 +12,21 @@ import edu.uconn.cpubuilder.core.components.Catalog
 import edu.uconn.cpubuilder.core.components.MainControl
 import edu.uconn.cpubuilder.core.cpu.Outcome
 import edu.uconn.cpubuilder.core.cpu.ReferenceCpu
+import edu.uconn.cpubuilder.core.isa.Format
 import edu.uconn.cpubuilder.core.isa.Op
 import edu.uconn.cpubuilder.core.isa.Registers
 import edu.uconn.cpubuilder.core.isa.decode
+import edu.uconn.cpubuilder.core.isa.immediate
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
+import java.io.IOException
+import kotlin.math.abs
 
 class LevelException(message: String) : Exception(message)
+
+/** The bundled levels that loaded, in index order, and one sentence for each file that did not. */
+data class BundledLevels(val levels: List<Level>, val problems: List<String>)
 
 object LevelLoader {
     private const val INDEX = "/levels/index.json"
@@ -33,33 +40,67 @@ object LevelLoader {
     }
 
     fun loadAll(): List<Level> {
-        val index = try {
-            levelJson.decodeFromString(ListSerializer(String.serializer()), resource(INDEX))
-        } catch (e: SerializationException) {
-            throw LevelException("levels/index.json is malformed: ${e.message}")
-        }
-        val levels = index.map { name ->
-            val level = try {
-                parse(resource("/levels/$name"))
-            } catch (e: LevelException) {
-                throw LevelException("levels/$name: ${e.message}")
-            }
-            val problems = validate(level)
-            if (problems.isNotEmpty()) throw LevelException("levels/$name is invalid: ${problems.joinToString(" ")}")
-            name to level
-        }
+        val levels = readIndex(::resource).map { name -> name to loadLevel(name, ::resource) }
         levels.groupBy { it.second.id }.filterValues { it.size > 1 }.keys.firstOrNull()?.let {
             throw LevelException("Two level files use the id `$it`.")
         }
         return levels.map { it.second }
     }
 
-    private fun resource(path: String): String =
-        LevelLoader::class.java.getResourceAsStream(path)?.use { it.readBytes().decodeToString() }
-            ?: throw LevelException("${path.removePrefix("/")} is missing.")
+    /** Every bundled level that parses and validates, in index order, with one sentence for each file that does not. Never throws. */
+    fun loadBundled(): BundledLevels = loadBundled(::resource)
+
+    /** [read] returns the text of a resource path such as `/levels/index.json`, or throws [LevelException]. */
+    internal fun loadBundled(read: (String) -> String): BundledLevels {
+        val names = try {
+            readIndex(read)
+        } catch (e: LevelException) {
+            return BundledLevels(emptyList(), listOf(e.message.orEmpty()))
+        }
+        val levels = mutableListOf<Level>()
+        val problems = mutableListOf<String>()
+        for (name in names) {
+            try {
+                val level = loadLevel(name, read)
+                if (levels.any { it.id == level.id }) problems += "levels/$name: another level file already uses the id `${level.id}`."
+                else levels += level
+            } catch (e: LevelException) {
+                problems += e.message.orEmpty()
+            }
+        }
+        return BundledLevels(levels, problems)
+    }
+
+    private fun readIndex(read: (String) -> String): List<String> = try {
+        levelJson.decodeFromString(ListSerializer(String.serializer()), read(INDEX))
+    } catch (e: SerializationException) {
+        throw LevelException("levels/index.json is malformed: ${e.message}")
+    }
+
+    private fun loadLevel(name: String, read: (String) -> String): Level {
+        val text = read("/levels/$name")
+        val level = try {
+            parse(text)
+        } catch (e: LevelException) {
+            throw LevelException("levels/$name: ${e.message}")
+        }
+        val problems = validate(level)
+        if (problems.isNotEmpty()) throw LevelException("levels/$name: ${problems.joinToString(" ")}")
+        return level
+    }
+
+    private fun resource(path: String): String {
+        val name = path.removePrefix("/")
+        return try {
+            LevelLoader::class.java.getResourceAsStream(path)?.use { it.readBytes().decodeToString() }
+        } catch (e: IOException) {
+            throw LevelException("$name could not be read.")
+        } ?: throw LevelException("$name is missing.")
+    }
 
     fun validate(level: Level): List<String> {
         val problems = mutableListOf<String>()
+        if (level.era !in 1..6) problems += "The era must be from 1 to 6."
         if (level.id.isBlank()) problems += "The level needs an id."
         if (level.id.contains('.')) problems += "The id `${level.id}` must not contain a dot."
         if (level.title.isBlank()) problems += "The level needs a title."
@@ -93,6 +134,12 @@ private fun boardProblems(level: Level): List<String> {
     }
     for (part in level.preplaced) {
         if (part.part !in known) problems += "The preplaced part `${part.id}` is `${part.part}`, which is not a known part."
+    }
+    val allowed = level.palette.groupBy { it.part }.mapValues { (_, entries) -> entries.sumOf { it.count } }
+    for ((part, parts) in level.preplaced.filter { !it.locked }.groupBy { it.part }) {
+        if (parts.size > (allowed[part] ?: 0)) {
+            problems += "The level places ${parts.size} unlocked `$part` but the palette allows ${allowed[part] ?: 0}."
+        }
     }
     val duplicated = level.preplaced.groupBy { it.id }.filterValues { it.size > 1 }.keys
     for (id in duplicated) problems += "Two preplaced parts share the id `$id`."
@@ -140,6 +187,7 @@ private fun addressProblems(addresses: Collection<String>, who: String) = addres
 private fun testProblems(level: Level): List<String> {
     if (level.tests.isEmpty()) return listOf("The level needs at least one test.")
     val problems = mutableListOf<String>()
+    level.tests.groupBy { it.name }.filterValues { it.size > 1 }.keys.forEach { problems += "Two tests are named `$it`." }
     val solution = level.program?.let { assemble(it.solution) as? AssemblyResult.Success }?.program
     for (test in level.tests) {
         val who = "Test `${test.name}`"
@@ -147,6 +195,9 @@ private fun testProblems(level: Level): List<String> {
         val start = registerProblems(test.registers.keys, who) + addressProblems(test.memory.keys, who)
         problems += start
         val program = if (level.kind == LevelKind.PROGRAM) solution else assembles(test.program, "$who's program", problems)
+        if (program != null && level.kind != LevelKind.PROGRAM && program.words.isEmpty()) {
+            problems += "$who has an empty program."
+        }
         if (program != null && start.isEmpty()) {
             val outcome = ReferenceCpu.run(program, test.startState(), level.limits.maxCycles).outcome
             if (outcome != Outcome.Halted) {
@@ -162,6 +213,7 @@ private fun tableProblems(level: Level): List<String> {
     val task = level.table ?: return listOf("A TABLE level needs a `table` task.")
     val part = level.preplaced.find { it.id == task.block }
         ?: return listOf("The table block `${task.block}` is not a preplaced part.")
+    if (!part.locked) return listOf("The table block `${task.block}` must be locked.")
     val rows = when (val component = Catalog.create(part.part)) {
         is MainControl -> component.table.keys.map { it.toString(2).padStart(7, '0') }
         is AluControl -> component.table.map { it.pattern }
@@ -175,6 +227,7 @@ private fun programProblems(level: Level): List<String> {
     val task = level.program ?: return listOf("A PROGRAM level needs a `program` task.")
     val problems = mutableListOf<String>()
     val solution = assembles(task.solution, "The solution", problems)
+    if (task.allowed.isEmpty()) problems += "The program task must list the allowed instructions."
     for (name in task.allowed) {
         if (Op.fromMnemonic(name) == null) problems += "The allowed list names `$name`, which is not an instruction."
     }
@@ -185,6 +238,7 @@ private fun programProblems(level: Level): List<String> {
         }
     }
     if (task.maxInstructions?.let { it <= 0 } == true) problems += "The instruction limit must be positive."
+    if (task.maxCycles?.let { it <= 0 } == true) problems += "The cycle budget must be positive."
     if (solution != null && task.maxInstructions?.let { solution.words.size > it } == true) {
         problems += "The solution is ${solution.words.size} instructions, over the limit of ${task.maxInstructions}."
     }
@@ -208,10 +262,18 @@ private fun encodeProblems(level: Level): List<String> {
             }
             EncodeKind.TO_ASSEMBLY -> {
                 val word = parseNumber(task.prompt, bareIsHex = true)
+                val op = word?.let(::decode)?.op
+                if (word == null) problems += "$who is not a 32-bit hex word."
+                else if (op == null) problems += "$who is not a valid instruction."
+                else if ((op.format == Format.SB || op.format == Format.UJ) && immediate(word).let { it % 4 != 0 || abs(it) > 4096 }) {
+                    problems += "$who is a branch or jump whose offset is not a multiple of 4 or is more than 4096 bytes away."
+                }
+            }
+            EncodeKind.IMMEDIATE -> {
+                val word = parseNumber(task.prompt, bareIsHex = true)
                 if (word == null) problems += "$who is not a 32-bit hex word."
                 else if (decode(word) == null) problems += "$who is not a valid instruction."
             }
-            EncodeKind.IMMEDIATE -> if (parseNumber(task.prompt, bareIsHex = true) == null) problems += "$who is not a 32-bit hex word."
         }
     }
     return problems

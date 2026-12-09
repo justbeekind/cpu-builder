@@ -50,6 +50,7 @@ fun testMarks(level: Level, verdict: Verdict?): List<Boolean?> {
     val failed = when (verdict) {
         is Verdict.Fail -> verdict.test
         is Verdict.DidNotFinish -> verdict.test
+        is Verdict.TooSlow -> verdict.test
         else -> null
     }
     return when {

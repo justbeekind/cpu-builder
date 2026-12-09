@@ -43,6 +43,20 @@ fun describe(verdict: Verdict, level: Level): String = when (verdict) {
     is Verdict.NotAllowed -> "`${verdict.mnemonic}` is not allowed in this level (line ${verdict.line})."
     is Verdict.TooLong -> "Your program is ${count(verdict.actual, "instruction")} long; the limit is ${verdict.limit}."
     is Verdict.DidNotFinish -> "Test \"${verdict.test}\" was still running after ${count(verdict.cycles, "cycle")}."
+    is Verdict.TooSlow ->
+        "Test \"${verdict.test}\": the program is correct but took ${count(verdict.actual, "cycle")}; the limit is ${verdict.limit}."
+    is Verdict.TooManyParts -> "This board uses ${count(verdict.actual, "part")}; the limit for this level is ${verdict.limit}."
+    is Verdict.IncompletePipeline -> incompletePipelineText(verdict)
+}
+
+private fun incompletePipelineText(verdict: Verdict.IncompletePipeline): String {
+    val details = listOfNotNull(
+        verdict.missing.takeIf { it.isNotEmpty() }?.let { "Missing: ${it.joinToString(", ")}." },
+        verdict.duplicated.takeIf { it.isNotEmpty() }?.let { stages ->
+            stages.joinToString(" ") { "There are two $it registers." }
+        },
+    )
+    return (listOf("The pipeline needs exactly one IF/ID, ID/EX, EX/MEM and MEM/WB register.") + details).joinToString(" ")
 }
 
 private fun whereText(fail: Verdict.Fail, level: Level): String {

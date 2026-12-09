@@ -1,10 +1,14 @@
 package edu.uconn.cpubuilder.game.level
 
+import edu.uconn.cpubuilder.core.asm.AssemblyResult
+import edu.uconn.cpubuilder.core.asm.assemble
 import edu.uconn.cpubuilder.core.circuit.Circuit
 import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.core.components.Catalog
 import edu.uconn.cpubuilder.core.components.Forwarding
 import edu.uconn.cpubuilder.core.components.pipelinedDatapath
+import edu.uconn.cpubuilder.core.cpu.ReferenceCpu
+import edu.uconn.cpubuilder.game.bench.Score
 import edu.uconn.cpubuilder.game.bench.TestBench
 import edu.uconn.cpubuilder.game.bench.Verdict
 import kotlin.test.Test
@@ -248,12 +252,19 @@ class PipelineLevelSolutionsTest {
         assertEquals(listOf("0x10C", "0x110"), task.checkMemory)
         assertEquals(2, level.tests.size)
         assertNotEquals(level.tests[0].memory, level.tests[1].memory)
-        assertEquals(11, level.limits.maxCycles)
+        assertEquals(11, task.maxCycles)
+        assertEquals(Limits(), level.limits)
         assertIs<Verdict.Pass>(TestBench.run(level, level.circuit(), task.solution))
-        assertEquals(Verdict.DidNotFinish(level.tests[0].name, 11), TestBench.run(level, level.circuit(), task.starter))
+        assertEquals(Verdict.TooSlow(level.tests[0].name, 11, 13), TestBench.run(level, level.circuit(), task.starter))
         assertEquals(2 * (7 + 4), totalCycles(level, level.circuit(), task.solution))
-        val unlimited = level.copy(limits = Limits(maxCycles = 100))
+        val unlimited = level.copy(program = task.copy(maxCycles = null))
         assertEquals(2 * 13, totalCycles(unlimited, level.circuit(), task.starter))
+        val pass = TestBench.run(level, level.circuit(), task.solution) as Verdict.Pass
+        val instructions = level.tests.sumOf {
+            ReferenceCpu.run((assemble(task.solution) as AssemblyResult.Success).program, it.startState()).states.lastIndex
+        }
+        assertEquals(2 * 7, instructions)
+        assertEquals(Score(cycles = 2 * 11, cpi = (2 * 11).toDouble() / instructions, parts = level.preplaced.size), pass.score)
     }
 
     @Test
@@ -261,6 +272,8 @@ class PipelineLevelSolutionsTest {
         val level = level("5-4-reorder-code")
         val wrong = "lw t1, 0(t0)\nlw t2, 4(t0)\nlw t4, 8(t0)\nsw t3, 12(t0)\nadd t3, t1, t2\nadd t5, t1, t4\nsw t5, 16(t0)"
         assertIs<Verdict.Fail>(TestBench.run(level, level.circuit(), wrong))
+        val slowAndWrong = "lw t1, 0(t0)\nlw t2, 4(t0)\nadd t3, t1, t2\nlw t4, 8(t0)\nsw t3, 12(t0)\nadd t5, t1, t4"
+        assertIs<Verdict.Fail>(TestBench.run(level, level.circuit(), slowAndWrong))
         assertIs<Verdict.NotAllowed>(TestBench.run(level, level.circuit(), "addi t1, x0, 1"))
     }
 
