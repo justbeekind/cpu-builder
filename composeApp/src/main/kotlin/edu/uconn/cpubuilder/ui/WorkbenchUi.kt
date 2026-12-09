@@ -35,6 +35,9 @@ class WorkbenchUi {
     var gesture by mutableStateOf<Gesture>(Gesture.Idle)
     var hover by mutableStateOf<Offset?>(null)
 
+    /** The sandbox's "Load…" menu is showing. */
+    var loadMenuOpen by mutableStateOf(false)
+
     /** A short note on the board, such as why a drag did nothing; cleared by the next press. */
     var message by mutableStateOf<String?>(null)
 

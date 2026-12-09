@@ -132,7 +132,7 @@ private const val LABEL_ZOOM = 0.6f
 private class PortLabel(val anchor: PortAnchor, val inside: Boolean)
 
 private fun portLabels(shape: BlockShape, zoom: Float): List<PortLabel> {
-    if (zoom < LABEL_ZOOM) return emptyList()
+    if (zoom < LABEL_ZOOM || shape.labelAbove) return emptyList()
     return shape.anchors.mapNotNull { anchor ->
         when {
             anchor.side == Side.TOP || anchor.side == Side.BOTTOM -> PortLabel(anchor, inside = false)
@@ -190,9 +190,9 @@ fun DrawScope.drawBlock(placement: Placement, view: ViewTransform, selected: Boo
             layout = measurer.measure(text, fitted, softWrap = false, maxLines = 1)
         }
         val preferred = if (shape.outline == Outline.RECT && shape.width >= 5) shape.height - 1.5f else shape.height / 2f
-        val row = if (labels.isEmpty()) preferred else freeLabelRow(shape, labels, preferred)
+        val row = if (shape.labelAbove) null else if (labels.isEmpty()) preferred else freeLabelRow(shape, labels, preferred)
         val x = origin.x + (shape.width * c - layout.size.width) / 2
-        val y = if (row != null) origin.y + row * c - layout.size.height / 2 else origin.y - layout.size.height - 2f
+        val y = if (row != null) origin.y + row * c - layout.size.height / 2 else origin.y - layout.size.height - dotRadius - 1f
         drawText(layout, topLeft = Offset(x, y))
     }
 }

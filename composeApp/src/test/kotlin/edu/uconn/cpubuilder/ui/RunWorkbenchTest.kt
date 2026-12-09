@@ -69,8 +69,17 @@ class RunWorkbenchTest {
 
     private fun fromRight(label: String) = Offset(WINDOW_WIDTH - WorkbenchLayout.rightButtonCenterFromRight(label), BAR_Y)
 
-    private val loadButton get() = fromRight("Load lecture datapath")
-    private val extendedButton get() = fromRight("Load extended datapath")
+    private val loadButton get() = fromRight(WorkbenchLayout.LOAD)
+
+    private fun loadFromMenu(row: Int) {
+        click(loadButton)
+        click(Offset(WINDOW_WIDTH - WorkbenchLayout.loadMenuRowCenterFromRight(), WorkbenchLayout.loadMenuRowCenterY(row)))
+    }
+
+    private fun loadLecture() = loadFromMenu(0)
+
+    private fun loadExtended() = loadFromMenu(1)
+
     private val clearButton get() = fromRight("Clear board")
     private val stepButton get() = fromRight("Step")
     private val stepBackButton get() = fromRight("Step back")
@@ -92,7 +101,7 @@ class RunWorkbenchTest {
 
     @Test
     fun `load lecture datapath button`() {
-        click(loadButton)
+        loadLecture()
         assertEquals(15, holder.state.value.placements.size)
         assertEquals(33, holder.state.value.wires.size)
         click(undoButton)
@@ -102,7 +111,7 @@ class RunWorkbenchTest {
 
     @Test
     fun `running lecture datapath`() {
-        click(loadButton)
+        loadLecture()
         repeat(3) { click(stepButton) }
         assertEquals(3, runState.cycle)
         assertTrue(runState.values.isNotEmpty())
@@ -111,7 +120,7 @@ class RunWorkbenchTest {
 
     @Test
     fun `run to end`() {
-        click(loadButton)
+        loadLecture()
         val end = 4 * runState.program!!.words.size
         var clicks = 0
         while (runState.machine.pc != end && clicks++ < 100) click(stepButton)
@@ -132,7 +141,7 @@ class RunWorkbenchTest {
 
     @Test
     fun `extended datapath runs addi loop`() {
-        click(extendedButton)
+        loadExtended()
         assertEquals(18, holder.state.value.placements.size)
         assertEquals(42, holder.state.value.wires.size)
         run.send(
@@ -157,7 +166,7 @@ class RunWorkbenchTest {
 
     @Test
     fun `registers tab`() {
-        click(loadButton)
+        loadLecture()
         repeat(4) { click(stepButton) }
         click(registersTab)
         assertNotNull(runState.machine.registers)
@@ -166,7 +175,7 @@ class RunWorkbenchTest {
 
     @Test
     fun `program error`() {
-        click(loadButton)
+        loadLecture()
         val before = editorPixels()
         run.send(RunEvent.LoadProgram("add x1, x2, x32"))
         assertEquals(1, runState.assemblyErrors.single().line)
@@ -176,7 +185,7 @@ class RunWorkbenchTest {
 
     @Test
     fun `editor follows program text set from outside`() {
-        click(loadButton)
+        loadLecture()
         run.send(RunEvent.LoadProgram("add x1, x2, x3"))
         val short = editorPixels()
         run.send(RunEvent.LoadProgram("add x1, x2, x3\nadd x4, x5, x6\nadd x7, x8, x9"))
@@ -222,7 +231,7 @@ class RunWorkbenchTest {
 
     @Test
     fun `clear board`() {
-        click(loadButton)
+        loadLecture()
         click(clearButton)
         assertTrue(holder.state.value.placements.isEmpty())
         assertFalse(holder.state.value.wires.isNotEmpty())

@@ -25,6 +25,18 @@ object Catalog {
         PartType("InstructionMemory", { InstructionMemory() }),
         PartType("InstructionMemoryExtended", { InstructionMemory(extended = true) }),
         PartType("DataMemory", ::DataMemory),
+        PartType("IfId", { PipelineRegister.ifId() }),
+        PartType("IdEx", { PipelineRegister.idEx() }),
+        PartType("ExMem", { PipelineRegister.exMem() }),
+        PartType("MemWb", { PipelineRegister.memWb() }),
+        PartType("IfIdStall", { PipelineRegister.ifId(hasWrite = true, hasFlush = true) }, "IF/ID (stall and flush)"),
+        PartType("IdExForwarding", { PipelineRegister.idEx(hasFlush = true, forwarding = true) }, "ID/EX (flush, forwarding)"),
+        PartType("ExMemForwarding", { PipelineRegister.exMem(hasFlush = true, forwarding = true) }, "EX/MEM (flush, forwarding)"),
+        PartType("MemWbForwarding", { PipelineRegister.memWb(forwarding = true) }, "MEM/WB (forwarding)"),
+        PartType("PcStall", { Pc(hasWrite = true) }, "PC (with Write)"),
+        PartType("RegisterFileWriteFirst", { RegisterFile(writeFirst = true) }, "Registers (write first)"),
+        PartType("ForwardingUnit", ::ForwardingUnit),
+        PartType("HazardUnit", ::HazardUnit),
     )
 
     fun create(name: String): Component<*>? = parts.find { it.name == name }?.create?.invoke()

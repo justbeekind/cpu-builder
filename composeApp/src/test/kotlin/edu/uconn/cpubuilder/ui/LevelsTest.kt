@@ -123,7 +123,7 @@ class LevelsTest {
         drag(portPx(from.substringBefore('.'), from.substringAfter('.')), portPx(to.substringBefore('.'), to.substringAfter('.')))
 
     private val firstCard = LevelSelectLayout.cardCenter(1, 0)
-    private val sumCard = LevelSelectLayout.cardCenter(3, 0)
+    private val sumCard = LevelSelectLayout.cardCenter(3, 0, bundled.groupingBy { it.era }.eachCount())
     private val startWork get() = ContractCardLayout.startWork(window)
     private val runTests = Offset(
         WIDTH - ContractPanelLayout.WIDTH + ContractPanelLayout.RUN_TESTS_X,

@@ -36,9 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import edu.uconn.cpubuilder.board.Placement
 import edu.uconn.cpubuilder.board.Shapes
-import edu.uconn.cpubuilder.board.extendedDatapathLayout
-import edu.uconn.cpubuilder.board.lectureDatapathLayout
 import edu.uconn.cpubuilder.core.circuit.Port
 import edu.uconn.cpubuilder.core.components.Catalog
 import edu.uconn.cpubuilder.state.BoardEvent
@@ -63,6 +62,7 @@ import edu.uconn.cpubuilder.state.RunStateHolder
 import edu.uconn.cpubuilder.state.Selection
 import edu.uconn.cpubuilder.ui.board.Board
 import edu.uconn.cpubuilder.ui.board.PartsList
+import edu.uconn.cpubuilder.ui.board.ViewTransform
 import edu.uconn.cpubuilder.ui.board.fitPlacements
 import edu.uconn.cpubuilder.ui.board.formatValue
 import edu.uconn.cpubuilder.ui.board.placementOrigin
@@ -85,6 +85,17 @@ object WorkbenchLayout {
     const val CYCLE = "Cycle"
     const val RUN = "Run"
     const val SPEED = "Speed"
+    const val LOAD = "Load…"
+
+    const val LOAD_MENU_WIDTH = 260
+    const val LOAD_MENU_EDGE = 12
+    const val LOAD_MENU_PADDING = 4
+    const val LOAD_ROW_HEIGHT = 32
+
+    /** Centre of the sandbox Load menu's row [index], from the window's top left (x from the right edge). */
+    fun loadMenuRowCenterFromRight() = LOAD_MENU_EDGE + LOAD_MENU_WIDTH / 2f
+
+    fun loadMenuRowCenterY(index: Int) = 48f + LOAD_MENU_PADDING + index * LOAD_ROW_HEIGHT + LOAD_ROW_HEIGHT / 2f
 
     private val sandboxLeft = listOf(BarItem(LEVELS, 72), BarItem(TITLE, 116), BarItem("Undo", 64), BarItem("Redo", 64))
     private val levelLeft = listOf(BarItem(LEVELS, 72), BarItem(LEVEL_TITLE, 220), BarItem("Undo", 64), BarItem("Redo", 64))
@@ -96,11 +107,7 @@ object WorkbenchLayout {
         BarItem("Reset", 60),
         BarItem(CYCLE, 120),
     )
-    private val sandboxRight = controls + listOf(
-        BarItem("Load lecture datapath", 180),
-        BarItem("Load extended datapath", 188),
-        BarItem("Clear board", 104),
-    )
+    private val sandboxRight = controls + listOf(BarItem(LOAD, 80), BarItem("Clear board", 104))
     private val levelRight = controls + BarItem("Clear board", 104)
 
     private fun left(levelMode: Boolean) = if (levelMode) levelLeft else sandboxLeft
@@ -130,7 +137,11 @@ object WorkbenchLayout {
     val dockTableTabWidth = 140.dp
     const val DOCK_PROGRAM_TAB_CENTER_X = 12 + 55
     const val DOCK_REGISTERS_TAB_CENTER_X = 12 + 110 + 8 + 55
+    const val DOCK_PIPELINE_TAB_CENTER_X = 12 + 2 * (110 + 8) + 55
 }
+
+/** A block with more ports than this lists inputs and outputs side by side, and its card keeps away from the block. */
+private const val WIDE_CARD_PORTS = 12
 
 /** What the workbench needs on top of the boards when it shows a level. */
 class LevelMode(val session: SessionHolder, val onLeave: () -> Unit, val onNext: () -> Unit)
@@ -186,7 +197,14 @@ fun Workbench(
                     } else {
                         state.notice?.let { NoticeChip(it, holder, chipPadding, ui) }
                     }
-                    InfoCard(state, runState, Modifier.align(Alignment.BottomStart).padding(12.dp))
+                    val selected = (state.selection as? Selection.Block)?.let { state.placements[it.id] }
+                    val wide = selected != null && selected.component.inputs.size + selected.component.outputs.size > WIDE_CARD_PORTS
+                    val blockInLeftHalf = selected != null &&
+                        ui.transform(unit).toPx(selected.origin.x + Shapes.of(selected.component).width / 2f, 0f).x < ui.boardBounds.width / 2
+                    InfoCard(
+                        state, runState, selected,
+                        Modifier.align(if (wide && blockInLeftHalf) Alignment.BottomEnd else Alignment.BottomStart).padding(12.dp),
+                    )
                 }
                 if (levelDef != null) ContractPanel(levelDef, session, level.session::send)
             }
@@ -203,6 +221,16 @@ fun Workbench(
             }
         }
         if (levelDef != null) LevelOverlays(levelDef, session, level)
+        if (levelDef == null && ui.loadMenuOpen) {
+            LoadMenu(
+                onPick = { layout ->
+                    ui.loadMenuOpen = false
+                    holder.send(BoardEvent.Load(layout))
+                    ui.apply(fitPlacements(layout.placements, ui.boardBounds.size, unit) ?: ViewTransform(unit = unit))
+                },
+                onClose = { ui.loadMenuOpen = false },
+            )
+        }
     }
 }
 
@@ -265,8 +293,7 @@ private fun TopBar(
             fontFamily = BoardFont, fontSize = 13.sp, textAlign = TextAlign.Center,
         )
         if (!inLevel) {
-            BarButton("Load lecture datapath", "Load lecture datapath", true) { holder.send(BoardEvent.Load(lectureDatapathLayout())) }
-            BarButton("Load extended datapath", "Load extended datapath", true) { holder.send(BoardEvent.Load(extendedDatapathLayout())) }
+            BarButton(WorkbenchLayout.LOAD, WorkbenchLayout.LOAD, true) { ui.loadMenuOpen = !ui.loadMenuOpen }
         }
         BarButton("Clear board", "Clear board", state.placements.isNotEmpty() || state.wires.isNotEmpty()) {
             holder.send(BoardEvent.Clear)
@@ -314,8 +341,8 @@ private fun NoticeChip(notice: String, holder: BoardStateHolder?, modifier: Modi
 }
 
 @Composable
-private fun InfoCard(state: BoardState, run: RunState, modifier: Modifier) {
-    val selected = (state.selection as? Selection.Block)?.let { state.placements[it.id] } ?: return
+private fun InfoCard(state: BoardState, run: RunState, selected: Placement?, modifier: Modifier) {
+    if (selected == null) return
     val shape = Shapes.of(selected.component)
     Column(
         modifier
@@ -329,11 +356,14 @@ private fun InfoCard(state: BoardState, run: RunState, modifier: Modifier) {
             color = Palette.text, fontFamily = BoardFont, fontSize = 14.sp, fontWeight = FontWeight.Bold,
         )
         Text(selected.component.type, color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 12.sp)
-        for (port in selected.component.inputs) {
-            PortLine(port, portValue(state, run, selected.id, port.name, isOutput = false))
-        }
-        for (port in selected.component.outputs) {
-            PortLine(port, portValue(state, run, selected.id, port.name, isOutput = true))
+        val ports = selected.component.inputs.map { it to false } + selected.component.outputs.map { it to true }
+        val columns = if (ports.size > WIDE_CARD_PORTS) ports.partition { !it.second }.toList() else listOf(ports)
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            for (column in columns) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for ((port, isOutput) in column) PortLine(port, portValue(state, run, selected.id, port.name, isOutput))
+                }
+            }
         }
     }
 }

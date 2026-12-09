@@ -40,8 +40,11 @@ sealed interface Difference {
 sealed interface Verdict {
     data class Pass(val score: Score) : Verdict
 
-    /** [cycle] is the 0-based index of the instruction whose result was wrong. */
-    data class Fail(val test: String, val cycle: Int, val difference: Difference) : Verdict
+    /**
+     * [cycle] is the 0-based index of the instruction whose result was wrong. On a pipelined circuit the bench
+     * judges only the final state: [atEnd] is true and [cycle] is the cycle the run halted in.
+     */
+    data class Fail(val test: String, val cycle: Int, val difference: Difference, val atEnd: Boolean = false) : Verdict
     data class WiringError(val errors: List<CircuitError>) : Verdict
     data class ProgramError(val errors: List<AsmError>) : Verdict
     data class NotAllowed(val line: Int, val mnemonic: String) : Verdict
@@ -49,7 +52,7 @@ sealed interface Verdict {
     data class DidNotFinish(val test: String, val cycles: Int) : Verdict
 }
 
-/** Runs a level's tests on a single-cycle circuit and judges the result against the reference CPU. Levels must already pass `LevelLoader.validate`. */
+/** Runs a level's tests on a single-cycle or pipelined circuit and judges the result against the reference CPU. Levels must already pass `LevelLoader.validate`. */
 object TestBench {
     fun run(level: Level, circuit: Circuit, playerProgram: String = ""): Verdict {
         val errors = circuit.check()
@@ -88,18 +91,32 @@ private fun assembleTrusted(source: String): Program = when (val result = assemb
 
 private fun runInstructionByInstruction(level: Level, circuit: Circuit): Verdict {
     var cycles = 0
+    var instructions = 0
     for (test in level.tests) {
         val program = assembleTrusted(test.program)
         val start = test.startState()
         val reference = ReferenceCpu.run(program, start, level.limits.maxCycles).states
         val run = CircuitRun(circuit, program, start)
-        missingPart(run[0].machine, level.compare)?.let { return Verdict.Fail(test.name, 0, it) }
-        for (i in 0 until reference.lastIndex) {
-            difference(reference[i + 1], run[i + 1].machine, level.compare)?.let { return Verdict.Fail(test.name, i, it) }
+        if (run[0].stages != null) {
+            val compare = level.compare - Compare.PC
+            missingPart(run[0].machine, compare)?.let { return Verdict.Fail(test.name, 0, it, atEnd = true) }
+            var n = 0
+            while (!run.isHalted(n)) {
+                if (n == level.limits.maxCycles) return Verdict.DidNotFinish(test.name, n)
+                n++
+            }
+            difference(reference.last(), run[n].machine, compare)?.let { return Verdict.Fail(test.name, n, it, atEnd = true) }
+            cycles += n
+        } else {
+            missingPart(run[0].machine, level.compare)?.let { return Verdict.Fail(test.name, 0, it) }
+            for (i in 0 until reference.lastIndex) {
+                difference(reference[i + 1], run[i + 1].machine, level.compare)?.let { return Verdict.Fail(test.name, i, it) }
+            }
+            cycles += reference.lastIndex
         }
-        cycles += reference.lastIndex
+        instructions += reference.lastIndex
     }
-    return Verdict.Pass(score(cycles, cycles, circuit))
+    return Verdict.Pass(score(cycles, instructions, circuit))
 }
 
 private fun runProgram(level: Level, circuit: Circuit, playerProgram: String): Verdict {

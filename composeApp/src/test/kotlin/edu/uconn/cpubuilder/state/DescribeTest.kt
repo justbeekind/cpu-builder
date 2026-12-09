@@ -54,6 +54,14 @@ class DescribeTest {
     }
 
     @Test
+    fun `a pipelined failure is judged when the program finished`() {
+        assertEquals(
+            "Test \"$test\": when the program finished register t1 (x6) should be 0x0000000C but is 0xFFFFFFFB.",
+            describe(Verdict.Fail(test, 14, Difference.Register(6, 12, -5), atEnd = true), fetch),
+        )
+    }
+
+    @Test
     fun `missing parts`() {
         assertEquals(
             "The board has no register file for this level to check.",

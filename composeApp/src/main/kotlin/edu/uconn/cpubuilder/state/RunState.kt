@@ -6,6 +6,7 @@ import edu.uconn.cpubuilder.core.circuit.CircuitError
 import edu.uconn.cpubuilder.core.circuit.PortRef
 import edu.uconn.cpubuilder.core.cpu.CpuState
 import edu.uconn.cpubuilder.core.machine.MachineView
+import edu.uconn.cpubuilder.core.machine.StageView
 
 val SANDBOX_PROGRAM = """
 # Sandbox: this processor runs add, sub, and, or, lw, sw, beq.
@@ -38,6 +39,8 @@ data class RunState(
     val running: Boolean,
     /** Cycles per second while running. */
     val speed: Int,
+    /** Which instruction is in which stage in cycles 0 to [cycle]; empty when the circuit is not a pipeline. */
+    val stages: List<StageView> = emptyList(),
 )
 
 val RUN_SPEEDS = listOf(1, 4, 16, 64)

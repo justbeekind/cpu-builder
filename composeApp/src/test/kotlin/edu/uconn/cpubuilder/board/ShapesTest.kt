@@ -5,8 +5,13 @@ import edu.uconn.cpubuilder.core.circuit.Port
 import edu.uconn.cpubuilder.core.circuit.Signals
 import edu.uconn.cpubuilder.core.components.Catalog
 import edu.uconn.cpubuilder.core.components.Constant
+import edu.uconn.cpubuilder.core.components.ForwardingUnit
+import edu.uconn.cpubuilder.core.components.HazardUnit
+import edu.uconn.cpubuilder.core.components.Pc
+import edu.uconn.cpubuilder.core.components.PipelineRegister
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private class FakeBlock : Combinational() {
@@ -85,6 +90,10 @@ class ShapesTest {
                 "MainControlExtended" to "Control (extended)", "ImmGen" to "Imm Gen",
                 "InstructionMemory" to "Instruction memory",
                 "InstructionMemoryExtended" to "Instruction memory (extended)", "DataMemory" to "Data memory",
+                "IfId" to "IF/ID", "IdEx" to "ID/EX", "ExMem" to "EX/MEM", "MemWb" to "MEM/WB",
+                "IfIdStall" to "IF/ID", "IdExForwarding" to "ID/EX", "ExMemForwarding" to "EX/MEM",
+                "MemWbForwarding" to "MEM/WB", "PcStall" to "PC", "RegisterFileWriteFirst" to "Registers",
+                "ForwardingUnit" to "Forwarding unit", "HazardUnit" to "Hazard unit",
             ),
             names,
         )
@@ -134,5 +143,66 @@ class ShapesTest {
             inside("RegisterFile"),
         )
         assertEquals(setOf("Address", "Write data", "Read data"), inside("DataMemory"))
+    }
+
+    @Test
+    fun pipelineRegistersAreThinBarsGeneratedFromTheirPorts() {
+        val register = PipelineRegister.ifId(hasWrite = true, hasFlush = true)
+        val shape = Shapes.of(register)
+        assertEquals(Triple(3, 8, Outline.RECT), Triple(shape.width, shape.height, shape.outline))
+        assertEquals("IF/ID", shape.name)
+        assertEquals("IF/ID", shape.label)
+        assertTrue(shape.labelAbove)
+        assertEquals(PortAnchor("PC in", 0, 1, Side.LEFT), shape.anchor("PC in"))
+        assertEquals(PortAnchor("PC", 3, 1, Side.RIGHT), shape.anchor("PC"))
+        assertEquals(PortAnchor("Instruction[30,14-12] in", 0, 7, Side.LEFT), shape.anchor("Instruction[30,14-12] in"))
+        assertEquals(PortAnchor("Write", 1, 0, Side.TOP), shape.anchor("Write"))
+        assertEquals(PortAnchor("Flush", 2, 0, Side.TOP), shape.anchor("Flush"))
+        assertTrue(shape.anchors.none { it.labelInside })
+    }
+
+    @Test
+    fun pipelineBarHeightFollowsTheFieldList() {
+        fun height(register: PipelineRegister) = Shapes.of(register).height
+        assertEquals(14, height(PipelineRegister.idEx()))
+        assertEquals(16, height(PipelineRegister.idEx(forwarding = true)))
+        assertEquals(11, height(PipelineRegister.exMem()))
+        assertEquals(12, height(PipelineRegister.exMem(forwarding = true)))
+        assertEquals(6, height(PipelineRegister.memWb()))
+        assertEquals(7, height(PipelineRegister.memWb(forwarding = true)))
+        assertEquals(listOf("MEM/WB"), listOf(Shapes.of(PipelineRegister.memWb()).label))
+    }
+
+    @Test
+    fun theWriteInputIsDroppedFromThePcWhenTheComponentHasNone() {
+        assertEquals(setOf("In", "Out"), Shapes.of(Pc()).anchors.map { it.port }.toSet())
+        assertEquals(PortAnchor("Write", 1, 0, Side.TOP), Shapes.of(Pc(hasWrite = true)).anchor("Write"))
+        assertEquals(Shapes.of(Pc()).width to Shapes.of(Pc()).height, Shapes.of(Pc(hasWrite = true)).width to Shapes.of(Pc(hasWrite = true)).height)
+    }
+
+    @Test
+    fun forwardingAndHazardUnitShapes() {
+        val forwarding = Shapes.of(ForwardingUnit())
+        assertEquals(12 to 19, forwarding.width to forwarding.height)
+        assertEquals("Forwarding unit", forwarding.label)
+        assertEquals(listOf(1, 3, 5, 7, 9, 11, 13, 15, 17), ForwardingUnit().inputs.map { forwarding.anchor(it.name).dy })
+        assertEquals(PortAnchor("ForwardA", 12, 5, Side.RIGHT, labelInside = true), forwarding.anchor("ForwardA"))
+        assertEquals(PortAnchor("ForwardM", 12, 13, Side.RIGHT, labelInside = true), forwarding.anchor("ForwardM"))
+        val hazard = Shapes.of(HazardUnit())
+        assertEquals(10 to 11, hazard.width to hazard.height)
+        assertEquals("Hazard unit", hazard.name)
+        assertEquals(listOf(1, 3, 5, 7, 9), HazardUnit().inputs.map { hazard.anchor(it.name).dy })
+        assertEquals(PortAnchor("PCWrite", 10, 3, Side.RIGHT, labelInside = true), hazard.anchor("PCWrite"))
+        assertEquals(PortAnchor("IF/IDWrite", 10, 5, Side.RIGHT, labelInside = true), hazard.anchor("IF/IDWrite"))
+        assertEquals(PortAnchor("Stall", 10, 7, Side.RIGHT, labelInside = true), hazard.anchor("Stall"))
+    }
+
+    @Test
+    fun onlyBlocksWithCloseOutputsAreCrowded() {
+        assertTrue(hasCrowdedOutputs(PipelineRegister.ifId()))
+        assertTrue(hasCrowdedOutputs(PipelineRegister.memWb(forwarding = true)))
+        for (part in Catalog.parts.filter { it.create() !is PipelineRegister }) {
+            assertFalse(hasCrowdedOutputs(part.create()), part.name)
+        }
     }
 }

@@ -100,6 +100,7 @@ class RunStateHolder(
             halted = run?.isHalted(cycle) ?: false,
             running = running,
             speed = speed,
+            stages = run?.computed?.take(cycle + 1)?.mapNotNull { it.stages }.orEmpty(),
         )
     }
 

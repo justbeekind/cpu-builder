@@ -1,6 +1,7 @@
 package edu.uconn.cpubuilder.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 
 object Palette {
@@ -17,6 +18,18 @@ object Palette {
     val control = Color(0xFFFFB454)
     val validTarget = Color(0xFF5FE08A)
     val invalid = Color(0xFFFF6B6B)
+
+    /** One quiet tint per stage (IF, ID, EX, MEM, WB) for the pipeline diagram. */
+    val stageTints = listOf(
+        data,
+        validTarget,
+        control,
+        lerp(data, invalid, 0.5f),
+        lerp(validTarget, data, 0.5f),
+    ).map { it.copy(alpha = 0.3f) }
+
+    /** The brighter stage colour used for stage names. */
+    val stageColors = listOf(data, validTarget, control, lerp(data, invalid, 0.5f), lerp(validTarget, data, 0.5f))
 }
 
 val BoardFont = FontFamily.Monospace

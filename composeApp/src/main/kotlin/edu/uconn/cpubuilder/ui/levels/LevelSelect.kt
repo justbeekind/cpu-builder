@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,50 +37,77 @@ object LevelSelectLayout {
     const val HEADER = 88
     const val ERA_LABEL = 190
     const val CARD_WIDTH = 230
-    const val CARD_HEIGHT = 104
+    const val CARD_HEIGHT = 132
     const val CARD_GAP = 14
-    const val ROW = 124
+    const val ERA_PAD = 10
     const val SANDBOX_WIDTH = 140
 
-    /** Centre of the card at [index] within the row of era number [era] (1-based), in dp from the window's top left. */
-    fun cardCenter(era: Int, index: Int) = Offset(
-        PAD + ERA_LABEL + index * (CARD_WIDTH + CARD_GAP) + CARD_WIDTH / 2f,
-        HEADER + (era - 1) * ROW + ROW / 2f,
-    )
+    /** How many cards fit on one line of an era in a window [windowWidth] dp wide. */
+    fun perLine(windowWidth: Int) =
+        ((windowWidth - 2 * PAD - ERA_LABEL + CARD_GAP) / (CARD_WIDTH + CARD_GAP)).coerceAtLeast(1)
+
+    /** Height of an era with [count] levels: its cards wrap onto as many lines as the width needs. */
+    fun eraHeight(count: Int, windowWidth: Int): Int {
+        val lines = ((count + perLine(windowWidth) - 1) / perLine(windowWidth)).coerceAtLeast(1)
+        return lines * CARD_HEIGHT + (lines - 1) * CARD_GAP + 2 * ERA_PAD
+    }
+
+    /**
+     * Centre of the card at [index] within era number [era] (1-based), in dp from the window's top left when the
+     * list is not scrolled. [perEra] gives each era's level count; an era missing from it has no levels.
+     */
+    fun cardCenter(era: Int, index: Int, perEra: Map<Int, Int> = emptyMap(), windowWidth: Int = 1400): Offset {
+        val above = (1 until era).sumOf { eraHeight(perEra[it] ?: 0, windowWidth) }
+        val line = index / perLine(windowWidth)
+        val column = index % perLine(windowWidth)
+        return Offset(
+            PAD + ERA_LABEL + column * (CARD_WIDTH + CARD_GAP) + CARD_WIDTH / 2f,
+            HEADER + above + ERA_PAD + line * (CARD_HEIGHT + CARD_GAP) + CARD_HEIGHT / 2f,
+        )
+    }
 
     fun sandboxCenter(windowWidth: Int) = Offset(windowWidth - PAD - SANDBOX_WIDTH / 2f, HEADER / 2f)
 }
 
 @Composable
 fun LevelSelect(state: AppState, onOpen: (String) -> Unit, onSandbox: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().background(Palette.boardBackground)) {
-        Row(
-            Modifier.fillMaxWidth().height(LevelSelectLayout.HEADER.dp).padding(horizontal = LevelSelectLayout.PAD.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("CPU Builder", color = Palette.text, fontFamily = BoardFont, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Pick a contract", color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 13.sp)
+    BoxWithConstraints(modifier.fillMaxSize().background(Palette.boardBackground)) {
+        val perLine = LevelSelectLayout.perLine(maxWidth.value.toInt())
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().height(LevelSelectLayout.HEADER.dp).padding(horizontal = LevelSelectLayout.PAD.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("CPU Builder", color = Palette.text, fontFamily = BoardFont, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("Pick a contract", color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 13.sp)
+                }
+                PanelButton("Sandbox", Modifier.width(LevelSelectLayout.SANDBOX_WIDTH.dp), onClick = onSandbox)
             }
-            PanelButton("Sandbox", Modifier.width(LevelSelectLayout.SANDBOX_WIDTH.dp), onClick = onSandbox)
-        }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            for ((i, name) in ERA_NAMES.withIndex()) {
-                val era = i + 1
-                val levels = state.levels.withIndex().filter { it.value.era == era }
-                Row(
-                    Modifier.fillMaxWidth().height(LevelSelectLayout.ROW.dp).padding(horizontal = LevelSelectLayout.PAD.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "$era  $name", Modifier.width(LevelSelectLayout.ERA_LABEL.dp),
-                        Palette.secondaryText, fontFamily = BoardFont, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    )
-                    if (levels.isEmpty()) {
-                        Text("No levels yet", color = Palette.deadWire, fontFamily = BoardFont, fontSize = 13.sp)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(LevelSelectLayout.CARD_GAP.dp)) {
-                        for ((index, level) in levels) LevelCard(level, state, index, onOpen)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                for ((i, name) in ERA_NAMES.withIndex()) {
+                    val era = i + 1
+                    val levels = state.levels.withIndex().filter { it.value.era == era }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = LevelSelectLayout.PAD.dp, vertical = LevelSelectLayout.ERA_PAD.dp),
+                    ) {
+                        Box(Modifier.width(LevelSelectLayout.ERA_LABEL.dp).height(LevelSelectLayout.CARD_HEIGHT.dp), contentAlignment = Alignment.CenterStart) {
+                            Text(
+                                "$era  $name", color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        if (levels.isEmpty()) {
+                            Box(Modifier.height(LevelSelectLayout.CARD_HEIGHT.dp), contentAlignment = Alignment.CenterStart) {
+                                Text("No levels yet", color = Palette.deadWire, fontFamily = BoardFont, fontSize = 13.sp)
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(LevelSelectLayout.CARD_GAP.dp)) {
+                            for (line in levels.chunked(perLine)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(LevelSelectLayout.CARD_GAP.dp)) {
+                                    for ((index, level) in line) LevelCard(level, state, index, onOpen)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -103,7 +131,7 @@ private fun LevelCard(level: Level, state: AppState, index: Int, onOpen: (String
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         val titleColor = if (unlocked) Palette.text else Palette.secondaryText.copy(alpha = 0.5f)
-        Text(level.title, color = titleColor, fontFamily = BoardFont, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(level.title, color = titleColor, fontFamily = BoardFont, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2)
         Text(lectureLabel(level.lecture), color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 12.sp)
         Box(Modifier.weight(1f))
         when {

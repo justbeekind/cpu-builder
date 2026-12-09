@@ -1,0 +1,53 @@
+package edu.uconn.cpubuilder.state
+
+import edu.uconn.cpubuilder.core.asm.Program
+import edu.uconn.cpubuilder.core.machine.StageView
+
+const val SAME_STAGE = "-"
+
+/** One fetched instruction. [cells] has one entry per cycle: a stage name, [SAME_STAGE], or "" before fetch and after the instruction left the pipeline. */
+data class DiagramRow(val sequence: Int, val address: Int, val label: String, val cells: List<String>)
+
+data class PipelineDiagram(val cycles: Int, val rows: List<DiagramRow>)
+
+private fun Program.sourceAt(address: Int) = words.firstOrNull { it.address == address }?.source?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
+
+/**
+ * The multi-cycle pipeline diagram of lectures 3.4 to 3.7 for cycles 0 to `stages.lastIndex`: one row per
+ * fetched instruction in fetch order, with "-" where an instruction stays in the stage it was in.
+ */
+fun pipelineDiagram(stages: List<StageView>, program: Program): PipelineDiagram {
+    val addresses = sortedMapOf<Int, Int>()
+    for (view in stages) for (slot in view.slots) if (slot != null) addresses[slot.sequence] = slot.address
+    val rows = addresses.map { (sequence, address) ->
+        val cells = stages.mapIndexed { cycle, view ->
+            val stage = view.slots.indexOfFirst { it?.sequence == sequence }
+            when {
+                stage < 0 -> ""
+                cycle > 0 && stages[cycle - 1].slots.getOrNull(stage)?.sequence == sequence -> SAME_STAGE
+                else -> StageView.NAMES[stage]
+            }
+        }
+        DiagramRow(sequence, address, program.sourceAt(address), cells)
+    }
+    return PipelineDiagram(stages.size, rows)
+}
+
+const val BUBBLE = "(bubble)"
+const val EMPTY_STAGE = "(empty)"
+
+/**
+ * What each of IF, ID, EX, MEM and WB holds in [view], the lecture's single-cycle pipeline diagram.
+ * A stage with no instruction is a bubble when instructions sit on both sides of it, otherwise empty.
+ */
+fun stageContents(view: StageView, program: Program): List<Pair<String, String>> {
+    val occupied = view.slots.indices.filter { view.slots[it] != null }
+    return view.slots.mapIndexed { stage, slot ->
+        val text = when {
+            slot != null -> program.sourceAt(slot.address)
+            occupied.any { it < stage } && occupied.any { it > stage } -> BUBBLE
+            else -> EMPTY_STAGE
+        }
+        StageView.NAMES[stage] to text
+    }
+}

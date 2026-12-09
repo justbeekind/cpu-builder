@@ -10,6 +10,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import edu.uconn.cpubuilder.board.Cell
+import edu.uconn.cpubuilder.board.hasCrowdedOutputs
 import edu.uconn.cpubuilder.core.circuit.PortRef
 import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.state.BoardState
@@ -41,12 +42,15 @@ fun DrawScope.drawValueChips(
     paths: Map<Wire, List<Cell>>,
     run: RunState, view: ViewTransform,
     measurer: TextMeasurer,
+    /** Blocks whose chips would overlap draw them only when listed here (selected or hovered). */
+    revealed: Set<String> = emptySet(),
 ) {
     if (view.zoom < CHIP_ZOOM || run.wiringErrors.isNotEmpty()) return
     val c = view.cellPx
     val style = TextStyle(fontFamily = BoardFont, fontSize = (c * 0.6f).toSp(), color = Palette.text)
     for ((from, wires) in state.wires.groupBy { it.from }) {
         val placement = state.placements.getValue(from.component)
+        if (hasCrowdedOutputs(placement.component) && from.component !in revealed) continue
         val port = placement.component.outputs.first { it.name == from.port }
         val value = run.values[from]
         val path = paths.getValue(wires.first())

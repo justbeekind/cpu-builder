@@ -29,7 +29,12 @@ import edu.uconn.cpubuilder.ui.WorkbenchLayout
 import edu.uconn.cpubuilder.ui.theme.BoardFont
 import edu.uconn.cpubuilder.ui.theme.Palette
 
-private enum class DockTab(val title: String) { TABLE("Control table"), PROGRAM("Program"), REGISTERS("Registers") }
+private enum class DockTab(val title: String) {
+    TABLE("Control table"),
+    PROGRAM("Program"),
+    REGISTERS("Registers"),
+    PIPELINE("Pipeline"),
+}
 
 @Composable
 fun Dock(
@@ -44,8 +49,11 @@ fun Dock(
     table: TableView? = null,
     onCycleCell: (row: Int, column: Int) -> Unit = { _, _ -> },
 ) {
-    val tabs = DockTab.entries.filter { it != DockTab.TABLE || table != null }
-    var tab by remember { mutableStateOf(tabs.first()) }
+    val tabs = DockTab.entries.filter {
+        (it != DockTab.TABLE || table != null) && (it != DockTab.PIPELINE || run.stages.isNotEmpty())
+    }
+    var selected by remember { mutableStateOf(tabs.first()) }
+    val tab = if (selected in tabs) selected else tabs.first()
     Column(modifier.fillMaxWidth().height(WorkbenchLayout.dockHeight).background(Palette.boardBackground)) {
         Row(
             Modifier.fillMaxWidth().height(WorkbenchLayout.dockTabHeight).background(Palette.panelBackground)
@@ -55,7 +63,7 @@ fun Dock(
             for (entry in tabs) {
                 val active = entry == tab
                 Box(
-                    Modifier.width(if (entry == DockTab.TABLE) WorkbenchLayout.dockTableTabWidth else WorkbenchLayout.dockTabWidth).fillMaxSize().clickable { tab = entry },
+                    Modifier.width(if (entry == DockTab.TABLE) WorkbenchLayout.dockTableTabWidth else WorkbenchLayout.dockTabWidth).fillMaxSize().clickable { selected = entry },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -72,6 +80,7 @@ fun Dock(
                 DockTab.TABLE -> if (table != null) ControlTableTab(table, onCycleCell)
                 DockTab.PROGRAM -> ProgramTab(run, send, editable, programLabel)
                 DockTab.REGISTERS -> RegistersTab(run)
+                DockTab.PIPELINE -> PipelineTab(run)
             }
         }
     }

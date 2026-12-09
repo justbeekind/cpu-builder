@@ -2,6 +2,9 @@ package edu.uconn.cpubuilder.board
 
 import edu.uconn.cpubuilder.core.circuit.Component
 import edu.uconn.cpubuilder.core.components.Constant
+import edu.uconn.cpubuilder.core.components.ForwardingUnit
+import edu.uconn.cpubuilder.core.components.HazardUnit
+import edu.uconn.cpubuilder.core.components.PipelineRegister
 
 data class Cell(val x: Int, val y: Int)
 
@@ -22,6 +25,8 @@ data class BlockShape(
     val name: String,
     val label: String,
     val anchors: List<PortAnchor>,
+    /** Draws [label] above the block and names no port on the board; the hover tooltip does that. */
+    val labelAbove: Boolean = false,
 ) {
     fun anchor(port: String): PortAnchor = anchors.first { it.port == port }
 }
@@ -34,7 +39,10 @@ private fun rights(width: Int, vararg ports: String, startDy: Int = 1, inside: B
     ports.mapIndexed { i, port -> right(port, width, startDy + 2 * i, inside) }
 
 private val table: Map<String, BlockShape> = mapOf(
-    "Pc" to BlockShape(3, 6, Outline.RECT, "PC", "PC", listOf(left("In", 3), right("Out", 3, 3))),
+    "Pc" to BlockShape(
+        3, 6, Outline.RECT, "PC", "PC",
+        listOf(left("In", 3), right("Out", 3, 3), PortAnchor("Write", 1, 0, Side.TOP)),
+    ),
     "Adder" to BlockShape(
         4, 6, Outline.TRAPEZOID, "Add", "Add",
         listOf(left("A", 1), left("B", 5), right("Sum", 4, 3)),
@@ -146,14 +154,50 @@ private val table: Map<String, BlockShape> = mapOf(
             PortAnchor("MemRead", 4, 10, Side.BOTTOM),
         ),
     ),
+    "ForwardingUnit" to BlockShape(
+        12, 19, Outline.RECT, "Forwarding unit", "Forwarding unit",
+        ForwardingUnit().inputs.mapIndexed { i, port -> left(port.name, 1 + 2 * i, inside = true) } +
+            listOf(
+                right("ForwardA", 12, 5, inside = true),
+                right("ForwardB", 12, 9, inside = true),
+                right("ForwardM", 12, 13, inside = true),
+            ),
+    ),
+    "HazardUnit" to BlockShape(
+        10, 11, Outline.RECT, "Hazard unit", "Hazard unit",
+        HazardUnit().inputs.mapIndexed { i, port -> left(port.name, 1 + 2 * i, inside = true) } +
+            listOf(
+                right("PCWrite", 10, 3, inside = true),
+                right("IF/IDWrite", 10, 5, inside = true),
+                right("Stall", 10, 7, inside = true),
+            ),
+    ),
 )
+
+/** A tall thin bar like the lecture's: each field enters on the left and leaves on the right, one cell apart. */
+private fun pipelineShape(register: PipelineRegister): BlockShape {
+    val fields = register.fields.mapIndexed { i, field ->
+        listOf(left(PipelineRegister.inputName(field.name), i + 1), right(field.name, 3, i + 1))
+    }.flatten()
+    val controls = listOfNotNull(
+        PortAnchor(PipelineRegister.WRITE, 1, 0, Side.TOP).takeIf { register.hasWrite },
+        PortAnchor(PipelineRegister.FLUSH, 2, 0, Side.TOP).takeIf { register.hasFlush },
+    )
+    return BlockShape(
+        3, register.fields.size + 1, Outline.RECT, register.stage.label, register.stage.label,
+        fields + controls, labelAbove = true,
+    )
+}
 
 object Shapes {
     fun of(component: Component<*>): BlockShape {
         if (component is Constant) {
             return table.getValue("Constant").copy(name = "Constant ${component.value}", label = component.value.toString())
         }
-        return table[component.type] ?: fallback(component)
+        if (component is PipelineRegister) return pipelineShape(component)
+        val shape = table[component.type] ?: return fallback(component)
+        val ports = (component.inputs + component.outputs).map { it.name }.toSet()
+        return shape.copy(anchors = shape.anchors.filter { it.port in ports })
     }
 
     private fun fallback(component: Component<*>): BlockShape {

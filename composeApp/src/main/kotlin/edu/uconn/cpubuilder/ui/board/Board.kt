@@ -122,7 +122,7 @@ private fun DrawScope.drawBoard(
     }
     for (id in highlighted) state.placements[id]?.let { drawHighlight(it, view) }
     for (id in failed) state.placements[id]?.let { drawFailureRing(it, view) }
-    drawValueChips(state, paths, run, view, measurer)
+    drawValueChips(state, paths, run, view, measurer, setOfNotNull(hoveredBlock, (selection as? Selection.Block)?.id))
 
     when (val gesture = ui.live(state)) {
         is Gesture.Wiring -> drawWiringPreview(state, gesture, view)

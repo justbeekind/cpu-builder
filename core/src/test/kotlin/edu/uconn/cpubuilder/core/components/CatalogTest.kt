@@ -7,9 +7,9 @@ import kotlin.test.assertNull
 
 class CatalogTest {
     @Test
-    fun hasEighteenUniquelyNamedParts() {
-        assertEquals(18, Catalog.parts.size)
-        assertEquals(18, Catalog.parts.map { it.name }.toSet().size)
+    fun hasThirtyUniquelyNamedParts() {
+        assertEquals(30, Catalog.parts.size)
+        assertEquals(30, Catalog.parts.map { it.name }.toSet().size)
     }
 
     @Test
@@ -19,10 +19,18 @@ class CatalogTest {
 
     @Test
     fun plainPartsCreateTheirOwnType() {
-        for (part in Catalog.parts.filter { it.name != "AluControlExtended" }) {
-            assertEquals(part.name, part.create().type)
+        val variants = mapOf(
+            "AluControlExtended" to "AluControl",
+            "IfIdStall" to "IfId",
+            "IdExForwarding" to "IdEx",
+            "ExMemForwarding" to "ExMem",
+            "MemWbForwarding" to "MemWb",
+            "PcStall" to "Pc",
+            "RegisterFileWriteFirst" to "RegisterFile",
+        )
+        for (part in Catalog.parts) {
+            assertEquals(variants[part.name] ?: part.name, part.create().type, part.name)
         }
-        assertEquals("AluControl", Catalog.create("AluControlExtended")?.type)
     }
 
     @Test
@@ -35,5 +43,14 @@ class CatalogTest {
     @Test
     fun extendedAluControlHasTheXorRow() {
         assertEquals(AluControl(AluControl.EXTENDED_TABLE), Catalog.create("AluControlExtended"))
+    }
+
+    @Test
+    fun pipelineVariantsConfigureTheirComponents() {
+        assertEquals(PipelineRegister.ifId(hasWrite = true, hasFlush = true), Catalog.create("IfIdStall"))
+        assertEquals(PipelineRegister.idEx(hasFlush = true, forwarding = true), Catalog.create("IdExForwarding"))
+        assertEquals(Pc(hasWrite = true), Catalog.create("PcStall"))
+        assertEquals(RegisterFile(writeFirst = true), Catalog.create("RegisterFileWriteFirst"))
+        assertEquals(PipelineRegister.memWb(), Catalog.create("MemWb"))
     }
 }

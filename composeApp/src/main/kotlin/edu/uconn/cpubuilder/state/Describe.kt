@@ -47,6 +47,7 @@ fun describe(verdict: Verdict, level: Level): String = when (verdict) {
 
 private fun whereText(fail: Verdict.Fail, level: Level): String {
     if (level.kind == LevelKind.PROGRAM) return "at the end of the program"
+    if (fail.atEnd) return "when the program finished"
     val test = level.tests.first { it.name == fail.test }
     val program = (assemble(test.program) as AssemblyResult.Success).program
     val pc = ReferenceCpu.run(program, test.startState(), level.limits.maxCycles).states.getOrNull(fail.cycle)?.pc

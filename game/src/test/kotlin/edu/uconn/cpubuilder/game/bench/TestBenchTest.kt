@@ -10,12 +10,15 @@ import edu.uconn.cpubuilder.core.components.Constant
 import edu.uconn.cpubuilder.core.components.ControlRow
 import edu.uconn.cpubuilder.core.components.MainControl
 import edu.uconn.cpubuilder.core.components.SingleCycle
+import edu.uconn.cpubuilder.core.components.forwardingDatapath
+import edu.uconn.cpubuilder.core.components.pipelinedDatapath
 import edu.uconn.cpubuilder.core.components.singleCycleDatapath
 import edu.uconn.cpubuilder.game.level.Compare
 import edu.uconn.cpubuilder.game.level.Level
 import edu.uconn.cpubuilder.game.level.LevelKind
 import edu.uconn.cpubuilder.game.level.LevelLoader
 import edu.uconn.cpubuilder.game.level.LevelTest
+import edu.uconn.cpubuilder.game.level.Limits
 import edu.uconn.cpubuilder.game.level.circuit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -235,5 +238,50 @@ class SumArrayLevelTest {
     @Test
     fun `encode levels cannot be run on a circuit`() {
         assertFailsWith<IllegalArgumentException> { TestBench.run(level.copy(kind = LevelKind.ENCODE), circuit) }
+    }
+}
+
+class PipelinedBenchTest {
+    private val program = """
+        add t0, a0, a1
+        sub t1, t0, a1
+        sw t1, 0(s0)
+        lw t2, 0(s0)
+        add t3, t2, t2
+        beq t3, t3, done
+        add t4, t4, t4
+        add t4, t4, t4
+        done: or t5, t3, t0
+    """.trimIndent()
+
+    private val level = Level(
+        "pipe", 4, "t", "b", LevelKind.WIRE,
+        tests = listOf(LevelTest("hazards", program, mapOf("a0" to 12, "a1" to 5, "s0" to 0x100))),
+        limits = Limits(maxCycles = 60),
+    )
+
+    @Test
+    fun `forwarding passes dependent instructions, a load-use pair and a taken branch`() {
+        val verdict = TestBench.run(level, forwardingDatapath())
+        // 7 instructions executed: 7 + 4 cycles to drain, 1 load-use stall, 3 flushed after the taken branch.
+        assertEquals(Verdict.Pass(Score(cycles = 15, cpi = 15 / 7.0, parts = 26)), verdict)
+    }
+
+    @Test
+    fun `no hazard logic fails on the stale register at the end of the run`() {
+        val verdict = TestBench.run(level, pipelinedDatapath())
+        assertEquals(Verdict.Fail("hazards", 14, Difference.Register(6, 12, -5), atEnd = true), verdict)
+    }
+
+    @Test
+    fun `a pipeline whose pc is never driven does not finish`() {
+        val circuit = forwardingDatapath().let { it.copy(wires = it.wires.filterNot { wire -> wire.to == PortRef.parse("pc.In") }) }
+        assertEquals(Verdict.DidNotFinish("hazards", 60), TestBench.run(level, circuit))
+    }
+
+    @Test
+    fun `the pc is not compared on a pipeline`() {
+        val noPc = level.copy(compare = listOf(Compare.PC))
+        assertIs<Verdict.Pass>(TestBench.run(noPc, pipelinedDatapath()))
     }
 }

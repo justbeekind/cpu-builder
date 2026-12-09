@@ -92,3 +92,21 @@ fun wireAt(paths: Map<Wire, List<Cell>>, x: Float, y: Float, tolerance: Float = 
         .filter { it.second <= tolerance }
         .minByOrNull { it.second }
         ?.first
+
+/** About how tall a value chip is, in cells. */
+const val CHIP_HEIGHT_CELLS = 1.1f
+
+/**
+ * True when two neighbouring output ports of [component] sit closer than a value chip is tall, so their
+ * chips would cover each other. Such a block shows its chips only while it is selected or hovered.
+ */
+fun hasCrowdedOutputs(component: Component<*>): Boolean {
+    val shape = Shapes.of(component)
+    val outputs = component.outputs.map { it.name }.toSet()
+    return shape.anchors.filter { it.port in outputs }
+        .groupBy { it.side }
+        .any { (side, anchors) ->
+            val along = anchors.map { if (side == Side.LEFT || side == Side.RIGHT) it.dy else it.dx }.sorted()
+            along.zipWithNext().any { (a, b) -> b - a < CHIP_HEIGHT_CELLS }
+        }
+}

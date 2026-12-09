@@ -6,7 +6,10 @@ import edu.uconn.cpubuilder.core.circuit.CircuitError
 import edu.uconn.cpubuilder.core.cpu.ReferenceCpu
 import edu.uconn.cpubuilder.core.machine.MachineView
 import edu.uconn.cpubuilder.board.Cell
+import edu.uconn.cpubuilder.board.extendedDatapathLayout
+import edu.uconn.cpubuilder.board.forwardingDatapathLayout
 import edu.uconn.cpubuilder.board.lectureDatapathLayout
+import edu.uconn.cpubuilder.board.pipelinedDatapathLayout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -41,6 +44,40 @@ class RunStateHolderTest {
         val end = state.machine.toCpuState()!!
         assertEquals(45, end.registers[9])
         assertEquals(45, end.memory.loadWord(0))
+    }
+
+    @Test
+    fun `a single-cycle board has no stages and a pipeline has one view per cycle so far`() {
+        loadLecture()
+        step(3)
+        assertTrue(state.stages.isEmpty())
+
+        board.send(BoardEvent.Load(pipelinedDatapathLayout()))
+        assertEquals(1, state.stages.size)
+        step(4)
+        assertEquals(5, state.stages.size)
+        assertEquals(listOf(16, 12, 8, 4, 0), state.stages.last().slots.map { it?.address })
+        run.send(RunEvent.StepBack)
+        assertEquals(4, state.stages.size)
+    }
+
+    @Test
+    fun `the sandbox program runs on every board and only the plain pipeline never finishes`() {
+        for (layout in listOf(lectureDatapathLayout(), extendedDatapathLayout(), forwardingDatapathLayout())) {
+            board.send(BoardEvent.Load(layout))
+            run.send(RunEvent.GoTo(400))
+            assertTrue(state.halted, "${layout.placements.size} blocks")
+            assertTrue(state.wiringErrors.isEmpty())
+            assertEquals(reference.last().registers, state.machine.registers)
+            assertEquals(reference.last().memory, state.machine.memory)
+        }
+
+        // Without hazard logic the wrong-path branch behind the exit branch sends the PC back to the loop.
+        board.send(BoardEvent.Load(pipelinedDatapathLayout()))
+        run.send(RunEvent.GoTo(400))
+        assertTrue(state.wiringErrors.isEmpty())
+        assertNotNull(state.machine.pc)
+        assertFalse(state.halted)
     }
 
     @Test
