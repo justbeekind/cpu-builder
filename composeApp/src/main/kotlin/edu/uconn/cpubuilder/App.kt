@@ -1,22 +1,17 @@
 package edu.uconn.cpubuilder
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
+import edu.uconn.cpubuilder.state.BoardStateHolder
+import edu.uconn.cpubuilder.ui.Workbench
+import edu.uconn.cpubuilder.ui.WorkbenchUi
 
 @Composable
-fun App() {
+fun App(holder: BoardStateHolder = remember { BoardStateHolder() }, ui: WorkbenchUi = remember { WorkbenchUi() }) {
     MaterialTheme(colorScheme = darkColorScheme()) {
-        Surface(modifier = Modifier.fillMaxSize()) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("CPU Builder")
-            }
-        }
+        Surface { Workbench(holder, ui) }
     }
 }
