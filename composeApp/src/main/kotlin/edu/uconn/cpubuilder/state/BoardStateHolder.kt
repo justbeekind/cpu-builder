@@ -117,6 +117,18 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
 
             is BoardEvent.Select -> mutableState.value = current.copy(selection = event.selection)
 
+            BoardEvent.Clear -> {
+                if (current.placements.isEmpty() && current.wires.isEmpty()) return
+                commit(current.copy(placements = emptyMap(), wires = emptyList(), selection = null, notice = null))
+            }
+
+            is BoardEvent.Load -> {
+                val built = BoardStateHolder().apply { event.events.forEach(::send) }.state.value
+                commit(
+                    current.copy(placements = built.placements, wires = built.wires, selection = null, notice = null),
+                )
+            }
+
             BoardEvent.DismissNotice -> mutableState.value = current.copy(notice = null)
 
             BoardEvent.Undo -> {

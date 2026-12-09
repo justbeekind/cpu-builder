@@ -246,4 +246,42 @@ class BoardStateHolderTest {
         assertEquals(15, circuit.components.size)
         assertEquals(33, circuit.wires.size)
     }
+
+    @Test
+    fun clearRemovesEverythingAsOneUndoableStep() {
+        place("Alu", 0)
+        place("RegisterFile", 20)
+        connect("registerFile1.Read data 1", "alu1.A")
+        val before = state
+        holder.send(BoardEvent.Clear)
+        assertTrue(state.placements.isEmpty())
+        assertTrue(state.wires.isEmpty())
+        assertNull(state.selection)
+        holder.send(BoardEvent.Undo)
+        assertEquals(before.placements, state.placements)
+        assertEquals(before.wires, state.wires)
+    }
+
+    @Test
+    fun clearIsRejectedOnAnEmptyBoard() {
+        assertRejected { holder.send(BoardEvent.Clear) }
+        assertFalse(state.canUndo)
+    }
+
+    @Test
+    fun loadReplacesTheBoardAsOneUndoableStep() {
+        place("Mux", 0)
+        val before = state
+        holder.send(BoardEvent.Load(listOf(
+            BoardEvent.PlaceComponent("Alu", Cell(0, 0)),
+            BoardEvent.PlaceComponent("RegisterFile", Cell(20, 0)),
+            BoardEvent.ConnectPorts(ref("registerFile1.Read data 1"), ref("alu1.A")),
+        )))
+        assertEquals(setOf("alu1", "registerFile1"), state.placements.keys)
+        assertEquals(1, state.wires.size)
+        assertNull(state.selection)
+        holder.send(BoardEvent.Undo)
+        assertEquals(before.placements, state.placements)
+        assertEquals(before.wires, state.wires)
+    }
 }

@@ -1,0 +1,181 @@
+package edu.uconn.cpubuilder.ui
+
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.unit.Density
+import edu.uconn.cpubuilder.App
+import edu.uconn.cpubuilder.core.circuit.CircuitError
+import edu.uconn.cpubuilder.core.circuit.PortRef
+import edu.uconn.cpubuilder.state.BoardEvent
+import edu.uconn.cpubuilder.state.BoardStateHolder
+import edu.uconn.cpubuilder.state.RunEvent
+import edu.uconn.cpubuilder.state.RunStateHolder
+import edu.uconn.cpubuilder.ui.board.Cell
+import edu.uconn.cpubuilder.ui.board.lectureDatapathEvents
+import java.io.File
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.EncodedImageFormat
+
+private const val WINDOW_WIDTH = 1400
+private const val WINDOW_HEIGHT = 900
+private const val BAR_Y = 24f
+
+class RunWorkbenchTest {
+    private val holder = BoardStateHolder()
+    private val ui = WorkbenchUi()
+    private val run = RunStateHolder(holder.state, CoroutineScope(Dispatchers.Unconfined))
+    private val scene = ImageComposeScene(WINDOW_WIDTH, WINDOW_HEIGHT, Density(1f)) { App(holder, ui, run) }
+    private var clock = 0L
+
+    @AfterTest
+    fun close() = scene.close()
+
+    private val runState get() = run.state.value
+
+    private fun frame() = scene.render(clock.also { clock += 16_000_000 }).let { scene.render(clock) }
+
+    private fun screenshot(name: String) {
+        val dir = File("build/screenshots").apply { mkdirs() }
+        File(dir, "$name.png").writeBytes(frame().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+    }
+
+    private fun click(at: Offset) {
+        scene.sendPointerEvent(PointerEventType.Move, at)
+        frame()
+        for (type in listOf(PointerEventType.Press, PointerEventType.Release)) {
+            val pressed = type == PointerEventType.Press
+            scene.sendPointerEvent(
+                type, at,
+                buttons = PointerButtons(isPrimaryPressed = pressed),
+                button = PointerButton.Primary,
+            )
+            frame()
+        }
+    }
+
+    private fun fromRight(distance: Int) = Offset((WINDOW_WIDTH - distance).toFloat(), BAR_Y)
+
+    private val loadButton get() = fromRight(WorkbenchLayout.LOAD_FROM_RIGHT)
+    private val clearButton get() = fromRight(WorkbenchLayout.CLEAR_FROM_RIGHT)
+    private val stepButton get() = fromRight(WorkbenchLayout.STEP_FROM_RIGHT)
+    private val stepBackButton get() = fromRight(WorkbenchLayout.STEP_BACK_FROM_RIGHT)
+    private val resetButton get() = fromRight(WorkbenchLayout.RESET_FROM_RIGHT)
+    private val undoButton = Offset(WorkbenchLayout.UNDO_CENTER_X.toFloat(), BAR_Y)
+    private val registersTab = Offset(
+        WorkbenchLayout.DOCK_REGISTERS_TAB_CENTER_X.toFloat(),
+        WINDOW_HEIGHT - 230f + 16f,
+    )
+
+    private fun place(type: String, x: Int, y: Int) = holder.send(BoardEvent.PlaceComponent(type, Cell(x, y)))
+
+    private fun connect(from: String, to: String) = holder.send(
+        BoardEvent.ConnectPorts(
+            PortRef(from.substringBefore('.'), from.substringAfter('.')),
+            PortRef(to.substringBefore('.'), to.substringAfter('.')),
+        ),
+    )
+
+    @Test
+    fun `load lecture datapath button`() {
+        click(loadButton)
+        assertEquals(15, holder.state.value.placements.size)
+        assertEquals(33, holder.state.value.wires.size)
+        click(undoButton)
+        assertTrue(holder.state.value.placements.isEmpty())
+        assertTrue(holder.state.value.wires.isEmpty())
+    }
+
+    @Test
+    fun `running lecture datapath`() {
+        click(loadButton)
+        repeat(3) { click(stepButton) }
+        assertEquals(3, runState.cycle)
+        assertTrue(runState.values.isNotEmpty())
+        screenshot("running-lecture-datapath")
+    }
+
+    @Test
+    fun `run to end`() {
+        click(loadButton)
+        val end = 4 * runState.program!!.words.size
+        var clicks = 0
+        while (runState.machine?.pc != end && clicks++ < 100) click(stepButton)
+        assertEquals(end, runState.machine?.pc)
+        assertEquals(45, runState.machine!!.registers[9])
+        assertEquals(45, runState.machine!!.memory.loadWord(0))
+
+        val last = runState.cycle
+        click(stepBackButton)
+        assertEquals(last - 1, runState.cycle)
+        click(resetButton)
+        assertEquals(0, runState.cycle)
+    }
+
+    @Test
+    fun `registers tab`() {
+        click(loadButton)
+        repeat(4) { click(stepButton) }
+        click(registersTab)
+        assertNotNull(runState.machine)
+        screenshot("registers-tab")
+    }
+
+    @Test
+    fun `program error`() {
+        click(loadButton)
+        run.send(RunEvent.EditProgram("add x1, x2, x32"))
+        assertEquals(1, runState.assemblyErrors.single().line)
+        screenshot("program-error")
+    }
+
+    @Test
+    fun `unconnected shows question mark`() {
+        place("RegisterFile", 5, 5)
+        place("Alu", 25, 5)
+        connect("registerFile1.Read data 1", "alu1.A")
+        holder.send(BoardEvent.Select(edu.uconn.cpubuilder.state.Selection.Block("alu1")))
+        click(stepButton)
+        assertTrue(runState.values.keys.none { it.component == "alu1" })
+        assertNull(runState.values[PortRef("registerFile1", "Read data 1")])
+        screenshot("undefined-values")
+    }
+
+    @Test
+    fun `wiring loop banner`() {
+        place("Adder", 5, 5)
+        place("Adder", 30, 5)
+        connect("adder1.Sum", "adder2.A")
+        connect("adder2.Sum", "adder1.A")
+        assertTrue(runState.wiringErrors.single() is CircuitError.CombinationalLoop)
+        click(stepButton)
+        assertEquals(0, runState.cycle)
+        val bitmap = Bitmap.makeFromImage(frame())
+        val banner = bitmap.getColor(1000, 48 + 5)
+        assertEquals(0xFF, (banner shr 16) and 0xFF)
+        assertEquals(0x6B, (banner shr 8) and 0xFF)
+        screenshot("wiring-error")
+    }
+
+    @Test
+    fun `clear board`() {
+        click(loadButton)
+        click(clearButton)
+        assertTrue(holder.state.value.placements.isEmpty())
+        assertFalse(holder.state.value.wires.isNotEmpty())
+        click(undoButton)
+        assertEquals(15, holder.state.value.placements.size)
+        assertEquals(33, holder.state.value.wires.size)
+    }
+}

@@ -31,6 +31,8 @@ sealed interface BoardEvent {
     data class ConnectPorts(val from: PortRef, val to: PortRef) : BoardEvent
     data class RemoveWire(val wire: Wire) : BoardEvent
     data class Select(val selection: Selection?) : BoardEvent
+    data object Clear : BoardEvent
+    data class Load(val events: List<BoardEvent>) : BoardEvent
     data object DismissNotice : BoardEvent
     data object Undo : BoardEvent
     data object Redo : BoardEvent

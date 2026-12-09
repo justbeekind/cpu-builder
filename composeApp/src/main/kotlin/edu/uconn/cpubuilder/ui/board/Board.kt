@@ -25,6 +25,7 @@ import edu.uconn.cpubuilder.core.circuit.PortRef
 import edu.uconn.cpubuilder.core.components.Catalog
 import edu.uconn.cpubuilder.state.BoardState
 import edu.uconn.cpubuilder.state.BoardStateHolder
+import edu.uconn.cpubuilder.state.RunState
 import edu.uconn.cpubuilder.state.Selection
 import edu.uconn.cpubuilder.ui.Gesture
 import edu.uconn.cpubuilder.ui.WorkbenchUi
@@ -33,7 +34,14 @@ import edu.uconn.cpubuilder.ui.theme.Palette
 import kotlin.math.max
 
 @Composable
-fun Board(holder: BoardStateHolder, state: BoardState, ui: WorkbenchUi, unit: Float, modifier: Modifier = Modifier) {
+fun Board(
+    holder: BoardStateHolder,
+    state: BoardState,
+    run: RunState,
+    ui: WorkbenchUi,
+    unit: Float,
+    modifier: Modifier = Modifier,
+) {
     val gestures = remember(holder, ui, unit) { BoardGestures(holder, ui, unit) }
     val measurer = rememberTextMeasurer()
     Box(
@@ -58,11 +66,11 @@ fun Board(holder: BoardStateHolder, state: BoardState, ui: WorkbenchUi, unit: Fl
                 }
             },
     ) {
-        Canvas(Modifier.fillMaxSize()) { drawBoard(state, ui, unit, measurer) }
+        Canvas(Modifier.fillMaxSize()) { drawBoard(state, run, ui, unit, measurer) }
     }
 }
 
-private fun DrawScope.drawBoard(state: BoardState, ui: WorkbenchUi, unit: Float, measurer: TextMeasurer) {
+private fun DrawScope.drawBoard(state: BoardState, run: RunState, ui: WorkbenchUi, unit: Float, measurer: TextMeasurer) {
     val view = ui.transform(unit)
     drawRect(Palette.boardBackground)
     drawGrid(view)
@@ -78,12 +86,13 @@ private fun DrawScope.drawBoard(state: BoardState, ui: WorkbenchUi, unit: Float,
             attached -> 3.5f
             else -> 2f
         }
-        drawPolyline(wirePath(state, wire), wireColor(state, wire.from), width, view, dashed = false)
+        drawPolyline(wirePath(state, wire), wireColor(state, run, wire.from), width, view, dashed = false)
     }
 
     for (placement in state.placements.values) {
         drawBlock(placement, view, selection == Selection.Block(placement.id), measurer)
     }
+    drawValueChips(state, run, view, measurer)
 
     val gesture = ui.gesture
     when (gesture) {
@@ -118,7 +127,8 @@ private fun DrawScope.drawGrid(view: ViewTransform) {
     }
 }
 
-private fun wireColor(state: BoardState, from: PortRef): Color {
+private fun wireColor(state: BoardState, run: RunState, from: PortRef): Color {
+    if (!wireIsLive(run, from)) return Palette.secondaryText
     val port = state.placements.getValue(from.component).component.outputs.first { it.name == from.port }
     return kindColor(port.kind)
 }

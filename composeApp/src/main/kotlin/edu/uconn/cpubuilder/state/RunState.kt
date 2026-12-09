@@ -1,0 +1,39 @@
+package edu.uconn.cpubuilder.state
+
+import edu.uconn.cpubuilder.core.asm.AsmError
+import edu.uconn.cpubuilder.core.asm.Program
+import edu.uconn.cpubuilder.core.circuit.CircuitError
+import edu.uconn.cpubuilder.core.circuit.PortRef
+import edu.uconn.cpubuilder.core.cpu.CpuState
+
+val SANDBOX_PROGRAM = """
+# Sandbox: this processor runs add, sub, and, or, lw, sw, beq.
+# Registers start at: t0 = 1, s2 = 10, everything else 0.
+loop: beq  s0, s2, exit    # while (s0 != 10)
+      add  s1, s1, s0      #   s1 += s0
+      add  s0, s0, t0      #   s0 += 1
+      beq  x0, x0, loop
+exit: sw   s1, 0(x0)       # memory[0] = s1
+      lw   t1, 0(x0)
+""".trimIndent()
+
+val SANDBOX_START: CpuState = CpuState.initial(pc = 0, registers = mapOf(5 to 1, 18 to 10))
+
+data class RunState(
+    val source: String,
+    val assemblyErrors: List<AsmError>,
+    val program: Program?,
+    val wiringErrors: List<CircuitError>,
+    val cycle: Int,
+    val values: Map<PortRef, Int>,
+    val machine: CpuState?,
+    val previousMachine: CpuState?,
+    val canStepBack: Boolean,
+)
+
+sealed interface RunEvent {
+    data class EditProgram(val source: String) : RunEvent
+    data object Step : RunEvent
+    data object StepBack : RunEvent
+    data object Reset : RunEvent
+}
