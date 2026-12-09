@@ -11,8 +11,10 @@ class OrGate : Combinational() {
     override val outputs = listOf(Port("Out", 1, SignalKind.CONTROL))
 
     override fun evaluate(output: String, inputs: Signals): Int? {
-        val a = inputs["A"] ?: return null
-        val b = inputs["B"] ?: return null
-        return (a or b) and 1
+        val a = inputs["A"]?.and(1)
+        val b = inputs["B"]?.and(1)
+        // A known 1 decides the output even when the other input is undefined.
+        if (a == 1 || b == 1) return 1
+        return if (a == null || b == null) null else 0
     }
 }

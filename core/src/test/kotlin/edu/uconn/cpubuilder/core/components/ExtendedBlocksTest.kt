@@ -22,10 +22,10 @@ class GatesTest {
 
     @Test
     fun undefinedInputsGiveUndefined() {
-        for (gate in listOf(OrGate(), XorGate())) {
-            assertNull(eval(gate, null, 1))
-            assertNull(eval(gate, 1, null))
-        }
+        assertNull(eval(XorGate(), null, 1))
+        assertNull(eval(XorGate(), 1, null))
+        assertNull(eval(OrGate(), null, 0))
+        assertNull(eval(OrGate(), 0, null))
     }
 
     @Test

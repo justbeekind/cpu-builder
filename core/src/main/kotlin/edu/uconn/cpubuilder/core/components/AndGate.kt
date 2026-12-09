@@ -11,8 +11,10 @@ class AndGate : Combinational() {
     override val outputs = listOf(Port("Out", 1, SignalKind.CONTROL))
 
     override fun evaluate(output: String, inputs: Signals): Int? {
-        val a = inputs["A"] ?: return null
-        val b = inputs["B"] ?: return null
-        return a and b and 1
+        val a = inputs["A"]?.and(1)
+        val b = inputs["B"]?.and(1)
+        // A known 0 decides the output even when the other input is undefined.
+        if (a == 0 || b == 0) return 0
+        return if (a == null || b == null) null else 1
     }
 }

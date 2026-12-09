@@ -117,9 +117,9 @@ class LectureDatapathTest {
     }
 
     @Test
-    fun `without ALUSrc the pc is undefined after the first instruction`() {
+    fun `without ALUSrc the pc still advances and the lw result is what differs`() {
         val test = LevelTest("lw", "lw t0, 0(s0)", state, mapOf("0x100" to 99))
-        assertEquals(Verdict.Fail("lw", 0, Difference.Pc(4, null)), TestBench.run(level(test), withoutAluSrc))
+        assertEquals(Verdict.Fail("lw", 0, Difference.Register(5, 99, 0)), TestBench.run(level(test), withoutAluSrc))
     }
 
     @Test
