@@ -67,6 +67,8 @@ data class PipelineRegister(
         private val memory = listOf(control("Branch"), control("MemRead"), control("MemWrite"))
         private val execute = listOf(control("ALUOp", 2), control("ALUSrc"))
         private val destination = Field("Instruction[11-7]", 5)
+        private val source1 = Field("Instruction[19-15]", 5)
+        private val source2 = Field("Instruction[24-20]", 5)
 
         /** The contents listed in lecture 3.4, "Information saved into pipeline registers". */
         fun ifId(hasWrite: Boolean = false, hasFlush: Boolean = false) = PipelineRegister(
@@ -74,8 +76,8 @@ data class PipelineRegister(
             listOf(
                 Field("PC", 32),
                 Field("Instruction[6-0]", 7),
-                Field("Instruction[19-15]", 5),
-                Field("Instruction[24-20]", 5),
+                source1,
+                source2,
                 destination,
                 Field("Instruction[31-0]", 32),
                 Field("Instruction[30,14-12]", 4),
@@ -84,7 +86,11 @@ data class PipelineRegister(
             hasFlush,
         )
 
-        fun idEx(hasWrite: Boolean = false, hasFlush: Boolean = false) = PipelineRegister(
+        /**
+         * [forwarding] adds what the forwarding unit of lecture 3.6 reads: rs1 and rs2 in ID/EX,
+         * rs2 in EX/MEM, and MemRead in MEM/WB.
+         */
+        fun idEx(hasWrite: Boolean = false, hasFlush: Boolean = false, forwarding: Boolean = false) = PipelineRegister(
             Stage.ID_EX,
             writeBack + memory + execute + listOf(
                 Field("PC", 32),
@@ -93,12 +99,12 @@ data class PipelineRegister(
                 Field("Imm", 32),
                 Field("Instruction[30,14-12]", 4),
                 destination,
-            ),
+            ) + (if (forwarding) listOf(source1, source2) else emptyList()),
             hasWrite,
             hasFlush,
         )
 
-        fun exMem(hasWrite: Boolean = false, hasFlush: Boolean = false) = PipelineRegister(
+        fun exMem(hasWrite: Boolean = false, hasFlush: Boolean = false, forwarding: Boolean = false) = PipelineRegister(
             Stage.EX_MEM,
             writeBack + memory + listOf(
                 Field("Branch target", 32),
@@ -106,14 +112,15 @@ data class PipelineRegister(
                 Field("ALU result", 32),
                 Field("Read data 2", 32),
                 destination,
-            ),
+            ) + listOfNotNull(source2.takeIf { forwarding }),
             hasWrite,
             hasFlush,
         )
 
-        fun memWb(hasWrite: Boolean = false, hasFlush: Boolean = false) = PipelineRegister(
+        fun memWb(hasWrite: Boolean = false, hasFlush: Boolean = false, forwarding: Boolean = false) = PipelineRegister(
             Stage.MEM_WB,
-            writeBack + listOf(Field("Read data", 32), Field("ALU result", 32), destination),
+            writeBack + listOf(Field("Read data", 32), Field("ALU result", 32), destination) +
+                listOfNotNull(control("MemRead").takeIf { forwarding }),
             hasWrite,
             hasFlush,
         )

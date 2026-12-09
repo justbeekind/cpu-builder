@@ -9,7 +9,7 @@ object Pipelined {
     const val MEM_WB = "memWb"
 }
 
-private val pipelinedWires = wires(
+internal val pipelinedWires = wires(
     // IF
     "pc.Out" to "instructionMemory.Read address",
     "pc.Out" to "pcAdd4.A",
