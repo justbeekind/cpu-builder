@@ -19,25 +19,25 @@ import edu.uconn.cpubuilder.ui.theme.Palette
 
 @Composable
 fun RegistersTab(run: RunState) {
-    val machine = run.machine
-    if (machine == null) {
+    val registers = run.machine.registers
+    if (registers == null) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("No register file on the board yet", color = Palette.text, fontFamily = BoardFont, fontSize = 13.sp)
             Text(
-                "Registers show up once the board has one PC, one register file and one data memory, and the PC has a value.",
+                "Registers show up once the board has exactly one register file.",
                 color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 12.sp,
             )
         }
         return
     }
-    val previous = run.previousMachine
+    val previous = run.previousMachine?.registers
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         for (column in 0 until 4) {
             Column(Modifier.weight(1f)) {
                 for (number in column * 8 until column * 8 + 8) {
-                    val changed = previous != null && previous.registers[number] != machine.registers[number]
+                    val changed = previous != null && previous[number] != registers[number]
                     Text(
-                        "x%-2d %-4s 0x%08X".format(number, Registers.abiName(number), machine.registers[number]),
+                        "x%-2d %-4s 0x%08X".format(number, Registers.abiName(number), registers[number]),
                         Modifier.fillMaxWidth()
                             .background(if (changed) Palette.data.copy(alpha = 0.25f) else Palette.boardBackground)
                             .padding(horizontal = 4.dp),

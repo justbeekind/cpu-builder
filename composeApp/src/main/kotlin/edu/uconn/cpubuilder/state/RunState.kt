@@ -5,6 +5,7 @@ import edu.uconn.cpubuilder.core.asm.Program
 import edu.uconn.cpubuilder.core.circuit.CircuitError
 import edu.uconn.cpubuilder.core.circuit.PortRef
 import edu.uconn.cpubuilder.core.cpu.CpuState
+import edu.uconn.cpubuilder.core.machine.MachineView
 
 val SANDBOX_PROGRAM = """
 # Sandbox: this processor runs add, sub, and, or, lw, sw, beq.
@@ -21,18 +22,27 @@ val SANDBOX_START: CpuState = CpuState.initial(pc = 0, registers = mapOf(5 to 1,
 
 data class RunState(
     val source: String,
+    /** Increases only when the program text is replaced from outside the editor. */
+    val programVersion: Int,
     val assemblyErrors: List<AsmError>,
     val program: Program?,
     val wiringErrors: List<CircuitError>,
     val cycle: Int,
     val values: Map<PortRef, Int>,
-    val machine: CpuState?,
-    val previousMachine: CpuState?,
+    /** All-null when there is no run. */
+    val machine: MachineView,
+    /** One cycle earlier; null at cycle 0 or with no run. */
+    val previousMachine: MachineView?,
     val canStepBack: Boolean,
+    val halted: Boolean,
 )
 
 sealed interface RunEvent {
+    /** Typing in the editor. */
     data class EditProgram(val source: String) : RunEvent
+
+    /** Replace the program from outside the editor (level start, reset to starter text). */
+    data class LoadProgram(val source: String) : RunEvent
     data object Step : RunEvent
     data object StepBack : RunEvent
     data object Reset : RunEvent

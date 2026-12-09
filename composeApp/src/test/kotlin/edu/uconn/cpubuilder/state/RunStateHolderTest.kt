@@ -4,6 +4,7 @@ import edu.uconn.cpubuilder.core.asm.AssemblyResult
 import edu.uconn.cpubuilder.core.asm.assemble
 import edu.uconn.cpubuilder.core.circuit.CircuitError
 import edu.uconn.cpubuilder.core.cpu.ReferenceCpu
+import edu.uconn.cpubuilder.core.machine.MachineView
 import edu.uconn.cpubuilder.ui.board.Cell
 import edu.uconn.cpubuilder.ui.board.lectureDatapathEvents
 import kotlin.test.Test
@@ -33,11 +34,11 @@ class RunStateHolderTest {
         loadLecture()
         assertEquals(0, state.cycle)
         for (i in reference.indices) {
-            assertEquals(reference[i], state.machine, "cycle $i")
+            assertEquals(reference[i], state.machine.toCpuState(), "cycle $i")
             assertEquals(i, state.cycle)
             if (i < reference.lastIndex) step()
         }
-        val end = state.machine!!
+        val end = state.machine.toCpuState()!!
         assertEquals(45, end.registers[9])
         assertEquals(45, end.memory.loadWord(0))
     }
@@ -49,8 +50,8 @@ class RunStateHolderTest {
         val before = state
         run.send(RunEvent.StepBack)
         assertEquals(4, state.cycle)
-        assertEquals(reference[4], state.machine)
-        assertEquals(reference[3], state.previousMachine)
+        assertEquals(reference[4], state.machine.toCpuState())
+        assertEquals(reference[3], state.previousMachine?.toCpuState())
         step()
         assertEquals(before, state)
     }
@@ -67,7 +68,7 @@ class RunStateHolderTest {
         assertTrue(state.values.isNotEmpty())
         run.send(RunEvent.Reset)
         assertEquals(0, state.cycle)
-        assertEquals(reference[0], state.machine)
+        assertEquals(reference[0], state.machine.toCpuState())
     }
 
     @Test
@@ -110,13 +111,13 @@ class RunStateHolderTest {
         assertEquals(0, state.cycle)
         assertEquals(1, state.program!!.words.size)
         step()
-        assertEquals(2, state.machine!!.registers[1])
+        assertEquals(2, state.machine.registers!![1])
     }
 
     @Test
     fun `empty board has no values and no machine`() {
         assertTrue(state.values.isEmpty())
-        assertNull(state.machine)
+        assertEquals(MachineView(null, null, null), state.machine)
         assertTrue(state.wiringErrors.isEmpty())
     }
 
@@ -128,7 +129,7 @@ class RunStateHolderTest {
         board.send(BoardEvent.ConnectPorts(PortRef("adder2", "Sum"), PortRef("adder1", "A")))
         assertTrue(state.wiringErrors.single() is CircuitError.CombinationalLoop)
         assertTrue(state.values.isEmpty())
-        assertNull(state.machine)
+        assertEquals(MachineView(null, null, null), state.machine)
         step(3)
         assertEquals(0, state.cycle)
     }
@@ -138,5 +139,69 @@ class RunStateHolderTest {
         loadLecture()
         assertNotNull(state.values[PortRef("pc1", "Out")])
         assertEquals(0, state.values[PortRef("pc1", "Out")])
+    }
+
+    @Test
+    fun `stepping stops at the halt`() {
+        loadLecture()
+        step(reference.lastIndex)
+        assertTrue(state.halted)
+        val atHalt = state
+        step(3)
+        assertEquals(atHalt, state)
+        assertEquals(reference.lastIndex, state.cycle)
+        assertEquals(45, state.machine.registers!![9])
+    }
+
+    @Test
+    fun `not halted before the end`() {
+        loadLecture()
+        step(reference.lastIndex - 1)
+        assertFalse(state.halted)
+    }
+
+    @Test
+    fun `a failing initial source reports its errors`() {
+        val failing = RunStateHolder(board.state, CoroutineScope(Dispatchers.Unconfined), "add x1, x2, x32")
+        assertEquals(1, failing.state.value.assemblyErrors.single().line)
+        assertNull(failing.state.value.program)
+    }
+
+    @Test
+    fun `a comment only edit keeps the cycle and a real edit resets`() {
+        loadLecture()
+        step(3)
+        run.send(RunEvent.EditProgram(SANDBOX_PROGRAM + "\n# one more comment"))
+        assertEquals(3, state.cycle)
+        assertEquals(SANDBOX_PROGRAM + "\n# one more comment", state.source)
+        run.send(RunEvent.EditProgram(SANDBOX_PROGRAM.replace("add  s0, s0, t0", "sub  s0, s0, t0")))
+        assertEquals(0, state.cycle)
+    }
+
+    @Test
+    fun `load program bumps the program version and edit program does not`() {
+        assertEquals(0, state.programVersion)
+        run.send(RunEvent.EditProgram("add x1, x2, x3"))
+        assertEquals(0, state.programVersion)
+        run.send(RunEvent.LoadProgram("add x1, x2, x4"))
+        assertEquals(1, state.programVersion)
+        assertEquals("add x1, x2, x4", state.source)
+    }
+
+    @Test
+    fun `a fetch circuit has a pc but no registers`() {
+        board.send(BoardEvent.PlaceComponent("Pc", Cell(0, 0)))
+        board.send(BoardEvent.PlaceComponent("InstructionMemory", Cell(30, 0)))
+        board.send(BoardEvent.PlaceComponent("Adder", Cell(0, 30)))
+        board.send(BoardEvent.PlaceComponent("Constant", Cell(30, 30)))
+        board.send(BoardEvent.ConnectPorts(PortRef("pc1", "Out"), PortRef("instructionMemory1", "Read address")))
+        board.send(BoardEvent.ConnectPorts(PortRef("pc1", "Out"), PortRef("adder1", "A")))
+        board.send(BoardEvent.ConnectPorts(PortRef("constant1", "Out"), PortRef("adder1", "B")))
+        board.send(BoardEvent.ConnectPorts(PortRef("adder1", "Sum"), PortRef("pc1", "In")))
+        assertTrue(state.wiringErrors.isEmpty())
+        step()
+        assertEquals(4, state.machine.pc)
+        assertNull(state.machine.registers)
+        assertNull(state.machine.toCpuState())
     }
 }

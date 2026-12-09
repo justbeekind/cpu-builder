@@ -112,12 +112,16 @@ class RunWorkbenchTest {
         click(loadButton)
         val end = 4 * runState.program!!.words.size
         var clicks = 0
-        while (runState.machine?.pc != end && clicks++ < 100) click(stepButton)
-        assertEquals(end, runState.machine?.pc)
-        assertEquals(45, runState.machine!!.registers[9])
-        assertEquals(45, runState.machine!!.memory.loadWord(0))
+        while (runState.machine.pc != end && clicks++ < 100) click(stepButton)
+        assertEquals(end, runState.machine.pc)
+        assertEquals(45, runState.machine.registers!![9])
+        assertEquals(45, runState.machine.memory!!.loadWord(0))
 
         val last = runState.cycle
+        assertTrue(runState.halted)
+        repeat(3) { click(stepButton) }
+        assertEquals(last, runState.cycle)
+        assertEquals(45, runState.machine.registers!![9])
         click(stepBackButton)
         assertEquals(last - 1, runState.cycle)
         click(resetButton)
@@ -129,7 +133,7 @@ class RunWorkbenchTest {
         click(loadButton)
         repeat(4) { click(stepButton) }
         click(registersTab)
-        assertNotNull(runState.machine)
+        assertNotNull(runState.machine.registers)
         screenshot("registers-tab")
     }
 
@@ -137,7 +141,7 @@ class RunWorkbenchTest {
     fun `program error`() {
         click(loadButton)
         val before = editorPixels()
-        run.send(RunEvent.EditProgram("add x1, x2, x32"))
+        run.send(RunEvent.LoadProgram("add x1, x2, x32"))
         assertEquals(1, runState.assemblyErrors.single().line)
         assertNotEquals(before.toList(), editorPixels().toList())
         screenshot("program-error")
@@ -146,11 +150,11 @@ class RunWorkbenchTest {
     @Test
     fun `editor follows program text set from outside`() {
         click(loadButton)
-        run.send(RunEvent.EditProgram("add x1, x2, x3"))
+        run.send(RunEvent.LoadProgram("add x1, x2, x3"))
         val short = editorPixels()
-        run.send(RunEvent.EditProgram("add x1, x2, x3\nadd x4, x5, x6\nadd x7, x8, x9"))
+        run.send(RunEvent.LoadProgram("add x1, x2, x3\nadd x4, x5, x6\nadd x7, x8, x9"))
         assertNotEquals(short.toList(), editorPixels().toList())
-        run.send(RunEvent.EditProgram("add x1, x2, x3"))
+        run.send(RunEvent.LoadProgram("add x1, x2, x3"))
         assertEquals(short.toList(), editorPixels().toList())
     }
 

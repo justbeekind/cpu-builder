@@ -6,67 +6,82 @@ import edu.uconn.cpubuilder.core.asm.Program
 import edu.uconn.cpubuilder.core.asm.assemble
 import edu.uconn.cpubuilder.core.circuit.Circuit
 import edu.uconn.cpubuilder.core.circuit.CircuitError
-import edu.uconn.cpubuilder.core.circuit.CircuitState
-import edu.uconn.cpubuilder.core.circuit.Simulator
-import edu.uconn.cpubuilder.core.components.architecturalState
-import edu.uconn.cpubuilder.core.components.stateFor
+import edu.uconn.cpubuilder.core.cpu.CpuState
+import edu.uconn.cpubuilder.core.machine.CircuitRun
+import edu.uconn.cpubuilder.core.machine.MachineView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
+private val NO_MACHINE = MachineView(null, null, null)
+
+private fun machineCode(program: Program?) = program?.words?.map { it.address to it.word }
+
 class RunStateHolder(
-    private val board: StateFlow<BoardState>,
+    board: StateFlow<BoardState>,
     scope: CoroutineScope,
     initialSource: String = SANDBOX_PROGRAM,
+    private val initial: CpuState = SANDBOX_START,
 ) {
     private var source = initialSource
+    private var programVersion = 0
     private var assemblyErrors = emptyList<AsmError>()
     private var program: Program? = null
-    private var circuit: Circuit? = null
+    private var circuit = Circuit(emptyMap())
     private var wiringErrors = emptyList<CircuitError>()
-    private var simulator: Simulator? = null
-    private var states = emptyList<CircuitState>()
+    private var run: CircuitRun? = null
     private var cycle = 0
 
     private val mutableState = MutableStateFlow(snapshot())
     val state: StateFlow<RunState> = mutableState
 
     init {
-        (assemble(initialSource) as? AssemblyResult.Success)?.let { program = it.program }
-        rebuild(board.value.toCircuit())
-        scope.launch { board.collect(::onBoard) }
+        assembleSource(initialSource)
+        restart(board.value.toCircuit())
+        scope.launch { board.collect { next -> if (next.toCircuit() != circuit) restart(next.toCircuit()) } }
     }
 
-    private fun onBoard(boardState: BoardState) {
-        val next = boardState.toCircuit()
-        if (next != circuit) rebuild(next)
+    private fun assembleSource(text: String): Boolean {
+        source = text
+        return when (val result = assemble(text)) {
+            is AssemblyResult.Failure -> {
+                assemblyErrors = result.errors
+                false
+            }
+            is AssemblyResult.Success -> {
+                assemblyErrors = emptyList()
+                val changed = machineCode(result.program) != machineCode(program)
+                program = result.program
+                changed
+            }
+        }
     }
 
-    private fun rebuild(next: Circuit) {
+    private fun restart(next: Circuit) {
         circuit = next
         wiringErrors = next.check()
         val program = program
-        simulator = if (wiringErrors.isEmpty()) Simulator(next) else null
-        states = simulator?.let { sim -> program?.let { listOf(sim.stateFor(it, SANDBOX_START)) } } ?: emptyList()
+        run = if (wiringErrors.isEmpty() && program != null) CircuitRun(next, program, initial) else null
         cycle = 0
         publish()
     }
 
     private fun snapshot(): RunState {
-        val current = states.getOrNull(cycle)
-        val circuit = circuit
-        val values = if (current != null) simulator!!.cycle(current).values else emptyMap()
+        val run = run
+        val current = run?.get(cycle)
         return RunState(
             source = source,
+            programVersion = programVersion,
             assemblyErrors = assemblyErrors,
             program = program,
             wiringErrors = wiringErrors,
             cycle = cycle,
-            values = values,
-            machine = if (current != null && circuit != null) architecturalState(circuit, current) else null,
-            previousMachine = if (cycle > 0 && circuit != null) architecturalState(circuit, states[cycle - 1]) else null,
+            values = current?.values ?: emptyMap(),
+            machine = current?.machine ?: NO_MACHINE,
+            previousMachine = if (run != null && cycle > 0) run[cycle - 1].machine else null,
             canStepBack = cycle > 0,
+            halted = run?.isHalted(cycle) ?: false,
         )
     }
 
@@ -75,27 +90,16 @@ class RunStateHolder(
     }
 
     fun send(event: RunEvent) {
-        onBoard(board.value)
         when (event) {
-            is RunEvent.EditProgram -> {
-                source = event.source
-                when (val result = assemble(event.source)) {
-                    is AssemblyResult.Failure -> {
-                        assemblyErrors = result.errors
-                        publish()
-                    }
-                    is AssemblyResult.Success -> {
-                        assemblyErrors = emptyList()
-                        program = result.program
-                        rebuild(circuit!!)
-                    }
-                }
+            is RunEvent.EditProgram -> edit(event.source)
+            is RunEvent.LoadProgram -> {
+                programVersion++
+                edit(event.source)
             }
 
             RunEvent.Step -> {
-                val simulator = simulator ?: return
-                if (states.isEmpty()) return
-                if (cycle + 1 == states.size) states = states + simulator.cycle(states[cycle]).next
+                val run = run ?: return
+                if (run.isHalted(cycle)) return
                 cycle++
                 publish()
             }
@@ -111,5 +115,9 @@ class RunStateHolder(
                 publish()
             }
         }
+    }
+
+    private fun edit(text: String) {
+        if (assembleSource(text)) restart(circuit) else publish()
     }
 }

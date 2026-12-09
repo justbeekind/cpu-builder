@@ -156,12 +156,12 @@ private fun TopBar(
         BarButton("Redo", state.canRedo) { holder.send(BoardEvent.Redo) }
         Box(Modifier.weight(1f))
         actions()
-        val canStep = runState.program != null && runState.wiringErrors.isEmpty()
+        val canStep = runState.program != null && runState.wiringErrors.isEmpty() && !runState.halted
         BarButton("Step back", runState.canStepBack, WorkbenchLayout.stepBackWidth) { run.send(RunEvent.StepBack) }
         BarButton("Step", canStep, WorkbenchLayout.stepWidth) { run.send(RunEvent.Step) }
         BarButton("Reset", true, WorkbenchLayout.resetWidth) { run.send(RunEvent.Reset) }
         Text(
-            "Cycle ${runState.cycle}", Modifier.width(WorkbenchLayout.cycleWidth), Palette.text,
+            if (runState.halted) "Cycle ${runState.cycle} · halted" else "Cycle ${runState.cycle}", Modifier.width(WorkbenchLayout.cycleWidth), Palette.text,
             fontFamily = BoardFont, fontSize = 13.sp, textAlign = TextAlign.Center,
         )
         BarButton("Load lecture datapath", true, WorkbenchLayout.loadWidth) {
