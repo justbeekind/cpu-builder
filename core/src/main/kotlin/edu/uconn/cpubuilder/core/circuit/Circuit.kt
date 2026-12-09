@@ -29,6 +29,8 @@ data class Circuit(val components: Map<String, Component<*>>, val wires: List<Wi
 
     fun inputPort(ref: PortRef): Port? = components[ref.component]?.inputs?.find { it.name == ref.port }
 
+    fun driverOf(input: PortRef): PortRef? = wires.firstOrNull { it.to == input }?.from
+
     fun check(): List<CircuitError> {
         val errors = mutableListOf<CircuitError>()
         for (wire in wires) {

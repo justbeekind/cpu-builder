@@ -27,6 +27,7 @@ data class MainControl(val table: Map<Int, ControlRow> = LECTURE_TABLE, val exte
 
     override fun evaluate(output: String, inputs: Signals): Int? {
         val opcode = inputs["Instruction[6-0]"] ?: return null
+        if (opcode and 0x7F == EMPTY_SLOT) return 0
         val row = table[opcode and 0x7F] ?: return null
         val value = when (output) {
             "Branch" -> row.branch
@@ -43,6 +44,9 @@ data class MainControl(val table: Map<Int, ControlRow> = LECTURE_TABLE, val exte
     }
 
     companion object {
+        /** The all-zero word is an empty pipeline slot (a bubble): every control signal is 0. */
+        const val EMPTY_SLOT = 0
+
         val LECTURE_TABLE = mapOf(
             0b0110011 to ControlRow(0, 0, 1, 0, 0, 0, 0b10),
             0b0000011 to ControlRow(1, 1, 1, 1, 0, 0, 0b00),
