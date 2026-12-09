@@ -1,0 +1,49 @@
+package edu.uconn.cpubuilder.state
+
+import edu.uconn.cpubuilder.game.bench.Score
+import edu.uconn.cpubuilder.game.bench.Verdict
+import edu.uconn.cpubuilder.game.level.Level
+
+data class SessionState(
+    /** Null in the sandbox. */
+    val level: Level?,
+    /** The contract card is showing. */
+    val contractOpen: Boolean,
+    /** Index into `level.tests`. */
+    val selectedTest: Int,
+    /** Result of the last run of the tests; null before the first run or after an edit. */
+    val verdict: Verdict?,
+    /** Placement ids to ring in red for the current failure. */
+    val failedBlocks: Set<String>,
+    val hintsShown: Int,
+    val completed: Boolean,
+    val best: Score?,
+)
+
+sealed interface SessionEvent {
+    data object StartWork : SessionEvent
+    data object ShowContract : SessionEvent
+    data class SelectTest(val index: Int) : SessionEvent
+    data object RunTests : SessionEvent
+    data object ShowHint : SessionEvent
+
+    /** Save and stop running. */
+    data object Leave : SessionEvent
+}
+
+/** Per test: true passed, false failed, null not reached. Tests run in order and stop at the first failure. */
+fun testMarks(level: Level, verdict: Verdict?): List<Boolean?> {
+    val failed = when (verdict) {
+        is Verdict.Fail -> verdict.test
+        is Verdict.DidNotFinish -> verdict.test
+        else -> null
+    }
+    return when {
+        verdict is Verdict.Pass -> level.tests.map { true }
+        failed != null -> {
+            val at = level.tests.indexOfFirst { it.name == failed }
+            level.tests.indices.map { if (it < at) true else if (it == at) false else null }
+        }
+        else -> level.tests.map { null }
+    }
+}

@@ -35,7 +35,12 @@ data class RunState(
     val previousMachine: MachineView?,
     val canStepBack: Boolean,
     val halted: Boolean,
+    val running: Boolean,
+    /** Cycles per second while running. */
+    val speed: Int,
 )
+
+val RUN_SPEEDS = listOf(1, 4, 16, 64)
 
 sealed interface RunEvent {
     /** Typing in the editor. */
@@ -46,4 +51,12 @@ sealed interface RunEvent {
     data object Step : RunEvent
     data object StepBack : RunEvent
     data object Reset : RunEvent
+
+    /** Restart at cycle 0 from a new starting machine state. */
+    data class SetStart(val initial: CpuState) : RunEvent
+
+    /** Jump to [cycle], or to the halting cycle if the run halts earlier. */
+    data class GoTo(val cycle: Int) : RunEvent
+    data class Run(val on: Boolean) : RunEvent
+    data class SetSpeed(val cyclesPerSecond: Int) : RunEvent
 }

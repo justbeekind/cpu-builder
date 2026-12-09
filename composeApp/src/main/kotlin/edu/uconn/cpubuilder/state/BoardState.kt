@@ -19,9 +19,15 @@ data class BoardState(
     val notice: String? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    /** Catalog name to how many the player may place; null means unlimited. */
+    val palette: Map<String, Int>? = null,
 ) {
     fun toCircuit(): Circuit = Circuit(placements.mapValues { it.value.component }, wires)
 }
+
+/** How many more of [part] can be placed, or null when the board has no parts budget. */
+fun BoardState.remaining(part: String): Int? =
+    palette?.let { (it[part] ?: 0) - placements.values.count { placed -> !placed.locked && placed.part == part } }
 
 sealed interface BoardEvent {
     data class PlaceComponent(val part: String, val origin: Cell) : BoardEvent
@@ -32,6 +38,9 @@ sealed interface BoardEvent {
     data class Select(val selection: Selection?) : BoardEvent
     data object Clear : BoardEvent
     data class Load(val layout: BoardLayout) : BoardEvent
+
+    /** Replaces the board with [layout] and [palette], and forgets all undo history. */
+    data class Open(val layout: BoardLayout, val palette: Map<String, Int>?) : BoardEvent
     data object DismissNotice : BoardEvent
     data object Undo : BoardEvent
     data object Redo : BoardEvent

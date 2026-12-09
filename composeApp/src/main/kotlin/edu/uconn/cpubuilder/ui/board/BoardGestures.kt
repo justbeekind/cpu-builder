@@ -24,6 +24,7 @@ import kotlin.math.pow
 
 private const val DRAG_SLOP = 4f
 private const val ZOOM_STEP = 1.1f
+const val FIXED_PART_MESSAGE = "This part is fixed in this level"
 
 private fun snap(value: Float) = floor(value + 0.5f).toInt()
 
@@ -65,6 +66,7 @@ class BoardGestures(
     }
 
     fun down(pos: Offset, secondary: Boolean) {
+        ui.message = null
         val cell = view.toCell(pos)
         if (secondary && ui.live(state) != Gesture.Idle) {
             ui.gesture = Gesture.Idle
@@ -75,6 +77,7 @@ class BoardGestures(
         val wire = if (block == null) wireAt(paths(), cell.x, cell.y) else null
         if (secondary) {
             when {
+                block != null && state.placements.getValue(block).locked -> ui.message = FIXED_PART_MESSAGE
                 block != null -> holder.send(BoardEvent.RemoveComponent(block))
                 wire != null -> holder.send(BoardEvent.RemoveWire(wire))
             }
@@ -92,8 +95,14 @@ class BoardGestures(
         val cell = view.toCell(pos)
         ui.gesture = when (val g = ui.live(state)) {
             Gesture.Idle -> g
-            is Gesture.PressBlock ->
-                if ((pos - g.startPx).getDistance() > DRAG_SLOP) moveBlock(g.id, g.startCell, g.startOrigin, cell) else g
+            is Gesture.PressBlock -> when {
+                (pos - g.startPx).getDistance() <= DRAG_SLOP -> g
+                state.placements.getValue(g.id).locked -> {
+                    ui.message = FIXED_PART_MESSAGE
+                    Gesture.Idle
+                }
+                else -> moveBlock(g.id, g.startCell, g.startOrigin, cell)
+            }
             is Gesture.MoveBlock -> moveBlock(g.id, g.startCell, g.startOrigin, cell)
             is Gesture.PressWire -> if ((pos - g.startPx).getDistance() > DRAG_SLOP) Gesture.Idle else g
             is Gesture.PressEmpty ->

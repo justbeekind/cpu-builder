@@ -54,11 +54,12 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
         when (event) {
             is BoardEvent.PlaceComponent -> {
                 val component = Catalog.create(event.part) ?: return
+                if (current.remaining(event.part)?.let { it <= 0 } == true) return
                 if (!footprintFits(current.placements.values, component, event.origin)) return
                 val id = newId(component.type)
                 commit(
                     current.copy(
-                        placements = current.placements + (id to Placement(id, component, event.origin)),
+                        placements = current.placements + (id to Placement(id, component, event.origin, event.part)),
                         selection = Selection.Block(id),
                         notice = null,
                     ),
@@ -67,7 +68,7 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
 
             is BoardEvent.MoveComponent -> {
                 val placement = current.placements[event.id] ?: return
-                if (placement.origin == event.origin) return
+                if (placement.locked || placement.origin == event.origin) return
                 if (!footprintFits(current.placements.values, placement.component, event.origin, ignoreId = event.id)) return
                 commit(
                     current.copy(
@@ -79,6 +80,7 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
 
             is BoardEvent.RemoveComponent -> {
                 val placement = current.placements[event.id] ?: return
+                if (placement.locked) return
                 val removedWires = current.wires.filter { it.from.component == event.id || it.to.component == event.id }
                 val selection = when (val selected = current.selection) {
                     is Selection.Block -> selected.takeIf { it.id != event.id }
@@ -119,8 +121,9 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
             is BoardEvent.Select -> mutableState.value = current.copy(selection = event.selection)
 
             BoardEvent.Clear -> {
-                if (current.placements.isEmpty() && current.wires.isEmpty()) return
-                commit(current.copy(placements = emptyMap(), wires = emptyList(), selection = null, notice = null))
+                val kept = current.placements.filterValues { it.locked }
+                if (kept.size == current.placements.size && current.wires.isEmpty()) return
+                commit(current.copy(placements = kept, wires = emptyList(), selection = null, notice = null))
             }
 
             is BoardEvent.Load -> {
@@ -133,6 +136,19 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
                         notice = null,
                     ),
                 )
+            }
+
+            is BoardEvent.Open -> {
+                if (!validate(event.layout)) return
+                undoStack.clear()
+                redoStack.clear()
+                mutableState.value = current.copy(
+                    placements = event.layout.placements.associateBy { it.id },
+                    wires = event.layout.wires,
+                    selection = null,
+                    notice = null,
+                    palette = event.palette,
+                ).withHistoryFlags()
             }
 
             BoardEvent.DismissNotice -> mutableState.value = current.copy(notice = null)

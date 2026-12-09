@@ -6,19 +6,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import edu.uconn.cpubuilder.state.BoardStateHolder
-import edu.uconn.cpubuilder.ui.WorkbenchUi
-import edu.uconn.cpubuilder.ui.handleShortcut
+import edu.uconn.cpubuilder.ui.KeyRouter
 
 fun main() = application {
-    val holder = remember { BoardStateHolder() }
-    val ui = remember { WorkbenchUi() }
+    val keys = remember { KeyRouter() }
     Window(
         onCloseRequest = ::exitApplication,
         title = "CPU Builder",
         state = rememberWindowState(size = DpSize(1400.dp, 900.dp)),
-        onPreviewKeyEvent = { handleShortcut(it, holder, ui) },
+        onPreviewKeyEvent = { keys.handler(it) },
     ) {
-        App(holder, ui)
+        App(keys = keys)
     }
 }

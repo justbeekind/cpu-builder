@@ -31,7 +31,15 @@ import edu.uconn.cpubuilder.ui.theme.Palette
 private enum class DockTab(val title: String) { PROGRAM("Program"), REGISTERS("Registers") }
 
 @Composable
-fun Dock(run: RunState, send: (RunEvent) -> Unit, modifier: Modifier = Modifier) {
+fun Dock(
+    run: RunState,
+    send: (RunEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    /** False shows the program but does not let the player change it. */
+    editable: Boolean = true,
+    /** Says whose program the editor shows, above the editor. */
+    programLabel: String? = null,
+) {
     var tab by remember { mutableStateOf(DockTab.PROGRAM) }
     Column(modifier.fillMaxWidth().height(WorkbenchLayout.dockHeight).background(Palette.boardBackground)) {
         Row(
@@ -56,7 +64,7 @@ fun Dock(run: RunState, send: (RunEvent) -> Unit, modifier: Modifier = Modifier)
         }
         Box(Modifier.fillMaxSize().padding(10.dp)) {
             when (tab) {
-                DockTab.PROGRAM -> ProgramTab(run, send)
+                DockTab.PROGRAM -> ProgramTab(run, send, editable, programLabel)
                 DockTab.REGISTERS -> RegistersTab(run)
             }
         }

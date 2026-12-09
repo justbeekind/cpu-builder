@@ -55,4 +55,29 @@ class ViewTransformTest {
         val control = Shapes.of(edu.uconn.cpubuilder.core.components.MainControl())
         assert(stubLength(control, control.anchor("Branch")) > 0f)
     }
+
+    private val viewport = androidx.compose.ui.geometry.Size(900f, 600f)
+
+    @Test
+    fun `a small board needs no fitting`() {
+        val placements = listOf(edu.uconn.cpubuilder.board.Placement("a", edu.uconn.cpubuilder.core.components.Alu(), Cell(3, 3)))
+        assertEquals(null, fitPlacements(placements, viewport, 16f))
+        assertEquals(null, fitPlacements(emptyList(), viewport, 16f))
+    }
+
+    @Test
+    fun `a wide board is zoomed out until it fits`() {
+        val placements = listOf(
+            edu.uconn.cpubuilder.board.Placement("a", edu.uconn.cpubuilder.core.components.Alu(), Cell(3, 3)),
+            edu.uconn.cpubuilder.board.Placement("b", edu.uconn.cpubuilder.core.components.Alu(), Cell(100, 20)),
+        )
+        val view = fitPlacements(placements, viewport, 16f)!!
+        assertEquals(true, view.zoom < 1f)
+        for (placement in placements) {
+            val shape = Shapes.of(placement.component)
+            val topLeft = view.toPx(placement.origin)
+            val bottomRight = view.toPx(placement.origin.x + shape.width.toFloat(), placement.origin.y + shape.height.toFloat())
+            assertEquals(true, topLeft.x >= 0f && topLeft.y >= 0f && bottomRight.x <= viewport.width && bottomRight.y <= viewport.height)
+        }
+    }
 }

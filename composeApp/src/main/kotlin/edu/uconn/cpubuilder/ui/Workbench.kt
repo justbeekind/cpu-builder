@@ -20,6 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -28,6 +31,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,12 +43,24 @@ import edu.uconn.cpubuilder.core.components.Catalog
 import edu.uconn.cpubuilder.state.BoardEvent
 import edu.uconn.cpubuilder.state.BoardState
 import edu.uconn.cpubuilder.state.BoardStateHolder
+import edu.uconn.cpubuilder.game.bench.Verdict
+import edu.uconn.cpubuilder.game.level.Level
+import edu.uconn.cpubuilder.game.level.LevelKind
+import edu.uconn.cpubuilder.state.RUN_SPEEDS
 import edu.uconn.cpubuilder.state.RunEvent
+import edu.uconn.cpubuilder.state.SessionEvent
+import edu.uconn.cpubuilder.state.SessionHolder
+import edu.uconn.cpubuilder.state.SessionState
+import edu.uconn.cpubuilder.state.remaining
+import edu.uconn.cpubuilder.ui.levels.ContractCard
+import edu.uconn.cpubuilder.ui.levels.ContractPanel
+import edu.uconn.cpubuilder.ui.levels.Results
 import edu.uconn.cpubuilder.state.RunState
 import edu.uconn.cpubuilder.state.RunStateHolder
 import edu.uconn.cpubuilder.state.Selection
 import edu.uconn.cpubuilder.ui.board.Board
 import edu.uconn.cpubuilder.ui.board.PartsList
+import edu.uconn.cpubuilder.ui.board.fitPlacements
 import edu.uconn.cpubuilder.ui.board.formatValue
 import edu.uconn.cpubuilder.ui.board.placementOrigin
 import edu.uconn.cpubuilder.ui.board.portValue
@@ -61,32 +77,48 @@ object WorkbenchLayout {
     private const val EDGE = 12
     private const val GAP = 8
     const val TITLE = "CPU Builder"
+    const val LEVEL_TITLE = "Level"
+    const val LEVELS = "Levels"
     const val CYCLE = "Cycle"
+    const val RUN = "Run"
+    const val SPEED = "Speed"
 
-    private val leftItems = listOf(BarItem(TITLE, 150), BarItem("Undo", 72), BarItem("Redo", 72))
-    private val rightItems = listOf(
-        BarItem("Step back", 96),
-        BarItem("Step", 72),
-        BarItem("Reset", 72),
-        BarItem(CYCLE, 90),
-        BarItem("Load lecture datapath", 190),
-        BarItem("Load extended datapath", 200),
-        BarItem("Clear board", 120),
+    private val sandboxLeft = listOf(BarItem(LEVELS, 72), BarItem(TITLE, 116), BarItem("Undo", 64), BarItem("Redo", 64))
+    private val levelLeft = listOf(BarItem(LEVELS, 72), BarItem(LEVEL_TITLE, 220), BarItem("Undo", 64), BarItem("Redo", 64))
+    private val controls = listOf(
+        BarItem("Step back", 88),
+        BarItem("Step", 60),
+        BarItem(RUN, 64),
+        BarItem(SPEED, 52),
+        BarItem("Reset", 60),
+        BarItem(CYCLE, 120),
     )
+    private val sandboxRight = controls + listOf(
+        BarItem("Load lecture datapath", 180),
+        BarItem("Load extended datapath", 188),
+        BarItem("Clear board", 104),
+    )
+    private val levelRight = controls + BarItem("Clear board", 104)
 
-    fun itemWidth(label: String): Dp = (leftItems + rightItems).first { it.label == label }.width.dp
+    private fun left(levelMode: Boolean) = if (levelMode) levelLeft else sandboxLeft
 
-    fun leftButtonCenterX(label: String): Float {
-        val index = leftItems.indexOfFirst { it.label == label }
-        val before = leftItems.take(index).sumOf { it.width + GAP }
-        return EDGE + before + leftItems[index].width / 2f
+    private fun right(levelMode: Boolean) = if (levelMode) levelRight else sandboxRight
+
+    fun itemWidth(label: String): Dp = (sandboxLeft + levelLeft + sandboxRight).first { it.label == label }.width.dp
+
+    fun leftButtonCenterX(label: String, levelMode: Boolean = false): Float {
+        val items = left(levelMode)
+        val index = items.indexOfFirst { it.label == label }
+        val before = items.take(index).sumOf { it.width + GAP }
+        return EDGE + before + items[index].width / 2f
     }
 
     /** Distance from the window's right edge to the centre of a right-hand top bar item. */
-    fun rightButtonCenterFromRight(label: String): Float {
-        val index = rightItems.indexOfFirst { it.label == label }
-        val after = rightItems.drop(index + 1).sumOf { it.width + GAP }
-        return EDGE + after + rightItems[index].width / 2f
+    fun rightButtonCenterFromRight(label: String, levelMode: Boolean = false): Float {
+        val items = right(levelMode)
+        val index = items.indexOfFirst { it.label == label }
+        val after = items.drop(index + 1).sumOf { it.width + GAP }
+        return EDGE + after + items[index].width / 2f
     }
 
     val dockHeight = 230.dp
@@ -96,15 +128,21 @@ object WorkbenchLayout {
     const val DOCK_REGISTERS_TAB_CENTER_X = 12 + 110 + 8 + 55
 }
 
+/** What the workbench needs on top of the boards when it shows a level. */
+class LevelMode(val session: SessionHolder, val onLeave: () -> Unit, val onNext: () -> Unit)
+
 @Composable
 fun Workbench(
     holder: BoardStateHolder,
     run: RunStateHolder,
     ui: WorkbenchUi,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
+    level: LevelMode? = null,
 ) {
     val state by holder.state.collectAsState()
     val runState by run.state.collectAsState()
+    val session = level?.session?.state?.collectAsState()?.value
     val unit = 16f * LocalDensity.current.density
 
     fun drop(part: String, windowPos: Offset) {
@@ -114,27 +152,57 @@ fun Workbench(
 
     LaunchedEffect(state) { ui.reconcile(state) }
 
-    Column(modifier.fillMaxSize().background(Palette.panelBackground)) {
-        TopBar(state, holder, runState, run, ui)
-        Row(Modifier.weight(1f).fillMaxWidth()) {
-            PartsList(Catalog.parts, ui, ::drop, Modifier.width(WorkbenchLayout.partsWidth).fillMaxHeight())
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                Board(
-                    holder, state, runState, ui, unit,
-                    Modifier.fillMaxSize().onGloballyPositioned { ui.boardBounds = it.boundsInWindow() },
-                )
-                val banner = runState.wiringErrors.firstOrNull()
-                if (banner != null) WiringBanner(banner, Modifier.align(Alignment.TopStart))
-                state.notice?.let {
-                    NoticeChip(
-                        it, holder, ui,
-                        Modifier.align(Alignment.TopCenter).padding(top = if (banner != null) 52.dp else 12.dp),
+    val boardReady = !ui.boardBounds.isEmpty
+    LaunchedEffect(boardReady) {
+        if (boardReady && level != null) fitPlacements(state.placements.values, ui.boardBounds.size, unit)?.let(ui::apply)
+    }
+
+    val levelDef = session?.level
+    val parts = levelDef?.palette?.map { entry -> Catalog.parts.first { it.name == entry.part } } ?: Catalog.parts
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(Palette.panelBackground)) {
+            TopBar(state, holder, runState, run, ui, levelDef?.title, onBack = { if (level != null) level.onLeave() else onBack() })
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                PartsList(parts, ui, ::drop, Modifier.width(WorkbenchLayout.partsWidth).fillMaxHeight(), remaining = state::remaining)
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    Board(
+                        holder, state, runState, ui, unit,
+                        Modifier.fillMaxSize().onGloballyPositioned { ui.boardBounds = it.boundsInWindow() },
+                        failed = session?.failedBlocks.orEmpty(),
                     )
+                    val banner = runState.wiringErrors.firstOrNull()
+                    if (banner != null) WiringBanner(banner, Modifier.align(Alignment.TopStart))
+                    val chipPadding = Modifier.align(Alignment.TopCenter).padding(top = if (banner != null) 52.dp else 12.dp)
+                    val message = ui.message
+                    if (message != null) {
+                        NoticeChip(message, null, chipPadding)
+                    } else {
+                        state.notice?.let { NoticeChip(it, holder, chipPadding, ui) }
+                    }
+                    InfoCard(state, runState, Modifier.align(Alignment.BottomStart).padding(12.dp))
                 }
-                InfoCard(state, runState, Modifier.align(Alignment.BottomStart).padding(12.dp))
+                if (levelDef != null) ContractPanel(levelDef, session, level.session::send)
             }
+            val testProgram = if (levelDef != null && levelDef.kind == LevelKind.WIRE) {
+                "Test program: ${levelDef.tests.getOrNull(session.selectedTest)?.name}"
+            } else {
+                null
+            }
+            Dock(runState, run::send, editable = testProgram == null, programLabel = testProgram)
         }
-        Dock(runState, run::send)
+        if (levelDef != null) LevelOverlays(levelDef, session, level)
+    }
+}
+
+@Composable
+private fun LevelOverlays(level: Level, session: SessionState, mode: LevelMode) {
+    val verdict = session.verdict
+    var dismissed by remember(verdict) { mutableStateOf(false) }
+    if (verdict is Verdict.Pass && !dismissed) {
+        Results(verdict.score, onNext = mode.onNext, onKeepBuilding = { dismissed = true })
+    }
+    if (session.contractOpen) {
+        ContractCard(level, onStart = { mode.session.send(SessionEvent.StartWork) }, onBack = mode.onLeave)
     }
 }
 
@@ -145,42 +213,56 @@ private fun TopBar(
     runState: RunState,
     run: RunStateHolder,
     ui: WorkbenchUi,
+    levelTitle: String?,
+    onBack: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().height(WorkbenchLayout.topBarHeight).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        BarButton(WorkbenchLayout.LEVELS, WorkbenchLayout.LEVELS, true, onBack)
+        val inLevel = levelTitle != null
         Text(
-            WorkbenchLayout.TITLE, Modifier.width(WorkbenchLayout.itemWidth(WorkbenchLayout.TITLE)), Palette.text,
-            fontFamily = BoardFont, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            levelTitle ?: WorkbenchLayout.TITLE,
+            Modifier.width(WorkbenchLayout.itemWidth(if (inLevel) WorkbenchLayout.LEVEL_TITLE else WorkbenchLayout.TITLE)),
+            Palette.text, fontFamily = BoardFont, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        BarButton("Undo", state.canUndo) { ui.undo(holder) }
-        BarButton("Redo", state.canRedo) { ui.redo(holder) }
+        BarButton("Undo", "Undo", state.canUndo) { ui.undo(holder) }
+        BarButton("Redo", "Redo", state.canRedo) { ui.redo(holder) }
         Box(Modifier.weight(1f))
         val canStep = runState.program != null && runState.wiringErrors.isEmpty() && !runState.halted
-        BarButton("Step back", runState.canStepBack) { run.send(RunEvent.StepBack) }
-        BarButton("Step", canStep) { run.send(RunEvent.Step) }
-        BarButton("Reset", true) { run.send(RunEvent.Reset) }
+        BarButton("Step back", "Step back", runState.canStepBack) { run.send(RunEvent.StepBack) }
+        BarButton("Step", "Step", canStep) { run.send(RunEvent.Step) }
+        BarButton(WorkbenchLayout.RUN, if (runState.running) "Pause" else "Run", canStep || runState.running) {
+            run.send(RunEvent.Run(!runState.running))
+        }
+        BarButton(WorkbenchLayout.SPEED, "${runState.speed}×", true) {
+            run.send(RunEvent.SetSpeed(RUN_SPEEDS[(RUN_SPEEDS.indexOf(runState.speed) + 1) % RUN_SPEEDS.size]))
+        }
+        BarButton("Reset", "Reset", true) { run.send(RunEvent.Reset) }
         Text(
             if (runState.halted) "Cycle ${runState.cycle} · halted" else "Cycle ${runState.cycle}",
             Modifier.width(WorkbenchLayout.itemWidth(WorkbenchLayout.CYCLE)), Palette.text,
             fontFamily = BoardFont, fontSize = 13.sp, textAlign = TextAlign.Center,
         )
-        BarButton("Load lecture datapath", true) { holder.send(BoardEvent.Load(lectureDatapathLayout())) }
-        BarButton("Load extended datapath", true) { holder.send(BoardEvent.Load(extendedDatapathLayout())) }
-        BarButton("Clear board", state.placements.isNotEmpty() || state.wires.isNotEmpty()) {
+        if (!inLevel) {
+            BarButton("Load lecture datapath", "Load lecture datapath", true) { holder.send(BoardEvent.Load(lectureDatapathLayout())) }
+            BarButton("Load extended datapath", "Load extended datapath", true) { holder.send(BoardEvent.Load(extendedDatapathLayout())) }
+        }
+        BarButton("Clear board", "Clear board", state.placements.isNotEmpty() || state.wires.isNotEmpty()) {
             holder.send(BoardEvent.Clear)
         }
     }
 }
 
 @Composable
-private fun BarButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun BarButton(item: String, label: String, enabled: Boolean, onClick: () -> Unit) {
     val color = if (enabled) Palette.text else Palette.secondaryText.copy(alpha = 0.4f)
     Box(
         Modifier
-            .width(WorkbenchLayout.itemWidth(label))
+            .width(WorkbenchLayout.itemWidth(item))
             .height(30.dp)
             .border(BorderStroke(1.dp, color), RoundedCornerShape(4.dp))
             .clickable(enabled = enabled, onClick = onClick),
@@ -191,7 +273,7 @@ private fun BarButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NoticeChip(notice: String, holder: BoardStateHolder, ui: WorkbenchUi, modifier: Modifier) {
+private fun NoticeChip(notice: String, holder: BoardStateHolder?, modifier: Modifier, ui: WorkbenchUi? = null) {
     Row(
         modifier
             .background(Palette.panelBackground, RoundedCornerShape(16.dp))
@@ -201,14 +283,16 @@ private fun NoticeChip(notice: String, holder: BoardStateHolder, ui: WorkbenchUi
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(notice, color = Palette.text, fontFamily = BoardFont, fontSize = 13.sp)
-        Text(
-            "Undo", Modifier.clickable { ui.undo(holder) },
-            Palette.data, fontFamily = BoardFont, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-        )
-        Text(
-            "×", Modifier.clickable { holder.send(BoardEvent.DismissNotice) },
-            Palette.secondaryText, fontFamily = BoardFont, fontSize = 15.sp,
-        )
+        if (holder != null && ui != null) {
+            Text(
+                "Undo", Modifier.clickable { ui.undo(holder) },
+                Palette.data, fontFamily = BoardFont, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            )
+            Text(
+                "×", Modifier.clickable { holder.send(BoardEvent.DismissNotice) },
+                Palette.secondaryText, fontFamily = BoardFont, fontSize = 15.sp,
+            )
+        }
     }
 }
 

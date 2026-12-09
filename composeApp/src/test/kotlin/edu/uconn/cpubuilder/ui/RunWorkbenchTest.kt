@@ -11,6 +11,7 @@ import edu.uconn.cpubuilder.core.circuit.CircuitError
 import edu.uconn.cpubuilder.core.circuit.PortRef
 import edu.uconn.cpubuilder.state.BoardEvent
 import edu.uconn.cpubuilder.state.BoardStateHolder
+import edu.uconn.cpubuilder.state.Screen
 import edu.uconn.cpubuilder.state.RunEvent
 import edu.uconn.cpubuilder.state.RunStateHolder
 import edu.uconn.cpubuilder.board.Cell
@@ -37,7 +38,7 @@ class RunWorkbenchTest {
     private val holder = BoardStateHolder()
     private val ui = WorkbenchUi()
     private val run = RunStateHolder(holder.state, CoroutineScope(Dispatchers.Unconfined))
-    private val scene = ImageComposeScene(WINDOW_WIDTH, WINDOW_HEIGHT, Density(1f)) { App(holder, ui, run) }
+    private val scene = ImageComposeScene(WINDOW_WIDTH, WINDOW_HEIGHT, Density(1f)) { App(holder, ui, run, start = Screen.Sandbox) }
     private var clock = 0L
 
     @AfterTest

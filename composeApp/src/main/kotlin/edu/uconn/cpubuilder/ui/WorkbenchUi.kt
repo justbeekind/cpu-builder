@@ -35,6 +35,9 @@ class WorkbenchUi {
     var gesture by mutableStateOf<Gesture>(Gesture.Idle)
     var hover by mutableStateOf<Offset?>(null)
 
+    /** A short note on the board, such as why a drag did nothing; cleared by the next press. */
+    var message by mutableStateOf<String?>(null)
+
     fun transform(unit: Float) = ViewTransform(pan, zoom, unit)
 
     fun apply(view: ViewTransform) {

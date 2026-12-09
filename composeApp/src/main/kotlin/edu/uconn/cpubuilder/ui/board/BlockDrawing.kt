@@ -3,6 +3,7 @@ package edu.uconn.cpubuilder.ui.board
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -156,11 +157,13 @@ fun DrawScope.drawBlock(placement: Placement, view: ViewTransform, selected: Boo
     val portStyle = TextStyle(fontFamily = BoardFont, fontSize = (c * 0.6f).toSp(), color = Palette.secondaryText)
     val blockStyle = TextStyle(fontFamily = BoardFont, fontSize = (c * 0.72f).toSp(), color = Palette.text)
 
-    drawOutline(
-        shape, origin.x, origin.y, c, Palette.blockFill,
-        if (selected) Palette.selectedStroke else Palette.blockStroke,
-        if (selected) 2.5f else 1.5f,
-    )
+    val stroke = when {
+        selected -> Palette.selectedStroke
+        placement.locked -> Palette.secondaryText
+        else -> Palette.blockStroke
+    }
+    drawOutline(shape, origin.x, origin.y, c, Palette.blockFill, stroke, if (selected) 2.5f else 1.5f)
+    if (placement.locked) drawLock(Offset(origin.x + 0.1f * c, origin.y - 0.95f * c), 0.85f * c)
 
     val kinds = (component.inputs + component.outputs).associate { it.name to it.kind }
     val dotRadius = max(2.5f, c * 0.2f)
@@ -192,6 +195,28 @@ fun DrawScope.drawBlock(placement: Placement, view: ViewTransform, selected: Boo
         val y = if (row != null) origin.y + row * c - layout.size.height / 2 else origin.y - layout.size.height - 2f
         drawText(layout, topLeft = Offset(x, y))
     }
+}
+
+/** A small padlock with its top-left corner at [at]. */
+private fun DrawScope.drawLock(at: Offset, size: Float) {
+    val width = max(1.5f, size * 0.12f)
+    drawArc(
+        Palette.secondaryText, 180f, 180f, false,
+        Offset(at.x + size * 0.2f, at.y), Size(size * 0.6f, size * 0.6f), style = Stroke(width),
+    )
+    drawRoundRect(
+        Palette.secondaryText, Offset(at.x, at.y + size * 0.4f), Size(size, size * 0.6f), CornerRadius(size * 0.1f),
+    )
+}
+
+fun DrawScope.drawFailureRing(placement: Placement, view: ViewTransform) {
+    val shape = Shapes.of(placement.component)
+    val c = view.cellPx
+    val origin = view.toPx(placement.origin)
+    drawRoundRect(
+        Palette.invalid, Offset(origin.x - 0.5f * c, origin.y - 0.5f * c),
+        Size((shape.width + 1) * c, (shape.height + 1) * c), CornerRadius(0.5f * c), style = Stroke(3f),
+    )
 }
 
 private fun DrawScope.drawPortLabel(

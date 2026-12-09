@@ -17,6 +17,7 @@ import edu.uconn.cpubuilder.core.components.Alu
 import edu.uconn.cpubuilder.core.components.Catalog
 import edu.uconn.cpubuilder.state.BoardEvent
 import edu.uconn.cpubuilder.state.BoardStateHolder
+import edu.uconn.cpubuilder.state.Screen
 import edu.uconn.cpubuilder.state.Selection
 import edu.uconn.cpubuilder.board.Cell
 import edu.uconn.cpubuilder.board.lectureDatapathLayout
@@ -43,7 +44,7 @@ private fun partRowPx(type: String): Offset {
 class WorkbenchTest {
     private val holder = BoardStateHolder()
     private val ui = WorkbenchUi()
-    private val scene = ImageComposeScene(1400, 900, Density(1f)) { App(holder, ui) }
+    private val scene = ImageComposeScene(1400, 900, Density(1f)) { App(holder, ui, start = Screen.Sandbox) }
     private var clock = 0L
 
     @AfterTest

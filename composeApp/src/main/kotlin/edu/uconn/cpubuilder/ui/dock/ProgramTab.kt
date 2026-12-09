@@ -34,10 +34,11 @@ import edu.uconn.cpubuilder.ui.theme.BoardFont
 import edu.uconn.cpubuilder.ui.theme.Palette
 
 @Composable
-fun ProgramTab(run: RunState, send: (RunEvent) -> Unit) {
+fun ProgramTab(run: RunState, send: (RunEvent) -> Unit, editable: Boolean = true, label: String? = null) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Editor(run, send, Modifier.weight(1f).fillMaxWidth())
+            if (label != null) Text(label, color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 12.sp, maxLines = 1)
+            Editor(run, send, editable, Modifier.weight(1f).fillMaxWidth())
             Column(Modifier.heightIn(max = 48.dp).verticalScroll(rememberScrollState())) {
                 for (error in run.assemblyErrors) {
                     Text(
@@ -52,7 +53,7 @@ fun ProgramTab(run: RunState, send: (RunEvent) -> Unit) {
 }
 
 @Composable
-private fun Editor(run: RunState, send: (RunEvent) -> Unit, modifier: Modifier) {
+private fun Editor(run: RunState, send: (RunEvent) -> Unit, editable: Boolean, modifier: Modifier) {
     key(run.programVersion) {
         val field = rememberTextFieldState(run.source)
         val currentSend by rememberUpdatedState(send)
@@ -65,14 +66,15 @@ private fun Editor(run: RunState, send: (RunEvent) -> Unit, modifier: Modifier) 
                 }
             }
         }
-        EditorField(field, modifier)
+        EditorField(field, editable, modifier)
     }
 }
 
 @Composable
-private fun EditorField(field: TextFieldState, modifier: Modifier) {
+private fun EditorField(field: TextFieldState, editable: Boolean, modifier: Modifier) {
     BasicTextField(
         field,
+        readOnly = !editable,
         modifier = modifier
             .background(Palette.panelBackground)
             .border(1.dp, Palette.blockStroke)

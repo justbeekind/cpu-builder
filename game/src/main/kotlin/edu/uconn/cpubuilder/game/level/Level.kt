@@ -98,7 +98,7 @@ data class Level(
 internal val levelJson = Json { prettyPrint = true }
 
 /** The test's starting machine state. The test's register names and memory addresses must already be valid. */
-internal fun LevelTest.startState(): CpuState = CpuState.initial(
+fun LevelTest.startState(): CpuState = CpuState.initial(
     registers = registers.entries.associate { (name, value) -> Registers.parse(name)!! to value },
     memory = Memory.ofWords(memory.entries.associate { (address, value) -> parseNumber(address)!! to value }),
 )

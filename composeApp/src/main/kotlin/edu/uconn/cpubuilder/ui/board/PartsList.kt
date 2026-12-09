@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -40,14 +41,17 @@ fun PartsList(
     ui: WorkbenchUi,
     onDrop: (type: String, windowPos: Offset) -> Unit,
     modifier: Modifier = Modifier,
+    /** How many of a part can still be placed; null is unlimited. */
+    remaining: (String) -> Int? = { null },
 ) {
     Column(modifier.background(Palette.panelBackground).verticalScroll(rememberScrollState())) {
-        for (part in parts) PartRow(part, ui, onDrop)
+        for (part in parts) PartRow(part, ui, remaining(part.name), onDrop)
     }
 }
 
 @Composable
-private fun PartRow(part: PartType, ui: WorkbenchUi, onDrop: (String, Offset) -> Unit) {
+private fun PartRow(part: PartType, ui: WorkbenchUi, left: Int?, onDrop: (String, Offset) -> Unit) {
+    val available = left == null || left > 0
     val rowOrigin = remember { floatArrayOf(0f, 0f) }
     val type = part.name
     val shape = remember(type) { Shapes.of(part.create()) }
@@ -60,7 +64,9 @@ private fun PartRow(part: PartType, ui: WorkbenchUi, onDrop: (String, Offset) ->
                 rowOrigin[0] = p.x
                 rowOrigin[1] = p.y
             }
-            .pointerInput(type) {
+            .alpha(if (available) 1f else 0.35f)
+            .pointerInput(type, available) {
+                if (!available) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     var moved = false
@@ -96,6 +102,10 @@ private fun PartRow(part: PartType, ui: WorkbenchUi, onDrop: (String, Offset) ->
             val y = (size.height - shape.height * c) / 2
             drawOutline(shape, x, y, c, Palette.blockFill, Palette.blockStroke, 1.5f)
         }
-        Text(part.displayName ?: shape.name, color = Palette.text, fontFamily = BoardFont, fontSize = 13.sp)
+        Text(
+            part.displayName ?: shape.name, Modifier.weight(1f),
+            Palette.text, fontFamily = BoardFont, fontSize = 13.sp, maxLines = 1,
+        )
+        if (left != null) Text("×$left", color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 13.sp)
     }
 }
