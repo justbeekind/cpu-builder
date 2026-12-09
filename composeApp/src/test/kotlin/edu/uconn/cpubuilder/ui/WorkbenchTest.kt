@@ -36,7 +36,7 @@ private val boardOrigin = Offset(190f, 48f)
 private fun boardPx(x: Float, y: Float) = Offset(boardOrigin.x + 16 * x, boardOrigin.y + 16 * y)
 
 private fun partRowPx(type: String): Offset {
-    val index = Catalog.parts.indexOfFirst { it.type == type }
+    val index = Catalog.parts.indexOfFirst { it.name == type }
     return Offset(100f, 48f + 44 * index + 22)
 }
 

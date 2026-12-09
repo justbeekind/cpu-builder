@@ -24,7 +24,7 @@ data class BoardState(
 }
 
 sealed interface BoardEvent {
-    data class PlaceComponent(val type: String, val origin: Cell) : BoardEvent
+    data class PlaceComponent(val part: String, val origin: Cell) : BoardEvent
     data class MoveComponent(val id: String, val origin: Cell) : BoardEvent
     data class RemoveComponent(val id: String) : BoardEvent
     data class ConnectPorts(val from: PortRef, val to: PortRef) : BoardEvent

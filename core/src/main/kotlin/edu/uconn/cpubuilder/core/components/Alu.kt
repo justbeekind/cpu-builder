@@ -17,6 +17,7 @@ class Alu : Combinational() {
             0b0000 -> a and b
             0b0001 -> a or b
             0b0010 -> a + b
+            0b0011 -> a xor b
             0b0110 -> a - b
             else -> return null
         }

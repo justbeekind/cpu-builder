@@ -69,6 +69,7 @@ class RunWorkbenchTest {
     private fun fromRight(label: String) = Offset(WINDOW_WIDTH - WorkbenchLayout.rightButtonCenterFromRight(label), BAR_Y)
 
     private val loadButton get() = fromRight("Load lecture datapath")
+    private val extendedButton get() = fromRight("Load extended datapath")
     private val clearButton get() = fromRight("Clear board")
     private val stepButton get() = fromRight("Step")
     private val stepBackButton get() = fromRight("Step back")
@@ -126,6 +127,31 @@ class RunWorkbenchTest {
         assertEquals(last - 1, runState.cycle)
         click(resetButton)
         assertEquals(0, runState.cycle)
+    }
+
+    @Test
+    fun `extended datapath runs addi loop`() {
+        click(extendedButton)
+        assertEquals(18, holder.state.value.placements.size)
+        assertEquals(42, holder.state.value.wires.size)
+        run.send(
+            RunEvent.LoadProgram(
+                """
+                addi s2, x0, 10
+                loop: add  s1, s1, s0
+                      addi s0, s0, 1
+                      bne  s0, s2, loop
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(runState.wiringErrors.isEmpty())
+        repeat(3) { click(stepButton) }
+        assertEquals(3, runState.cycle)
+        screenshot("extended-datapath")
+        var clicks = 0
+        while (!runState.halted && clicks++ < 100) click(stepButton)
+        assertTrue(runState.halted)
+        assertEquals(45, runState.machine.registers!![9])
     }
 
     @Test

@@ -9,20 +9,21 @@ import edu.uconn.cpubuilder.core.circuit.Signals
 data class ControlRow(
     val aluSrc: Int?, val memToReg: Int?, val regWrite: Int?,
     val memRead: Int?, val memWrite: Int?, val branch: Int?, val aluOp: Int?,
+    val jump: Int? = null, val jalr: Int? = null,
 )
 
-data class MainControl(val table: Map<Int, ControlRow> = LECTURE_TABLE) : Combinational() {
-    override val type = "MainControl"
+data class MainControl(val table: Map<Int, ControlRow> = LECTURE_TABLE, val extended: Boolean = false) : Combinational() {
+    override val type = if (extended) "MainControlExtended" else "MainControl"
     override val inputs = listOf(Port("Instruction[6-0]", 7))
     override val outputs = listOf(
         Port("Branch", 1, SignalKind.CONTROL),
         Port("MemRead", 1, SignalKind.CONTROL),
-        Port("MemtoReg", 1, SignalKind.CONTROL),
+        Port("MemtoReg", if (extended) 2 else 1, SignalKind.CONTROL),
         Port("MemWrite", 1, SignalKind.CONTROL),
         Port("ALUSrc", 1, SignalKind.CONTROL),
         Port("RegWrite", 1, SignalKind.CONTROL),
         Port("ALUOp", 2, SignalKind.CONTROL),
-    )
+    ) + if (extended) listOf(Port("Jump", 1, SignalKind.CONTROL), Port("Jalr", 1, SignalKind.CONTROL)) else emptyList()
 
     override fun evaluate(output: String, inputs: Signals): Int? {
         val opcode = inputs["Instruction[6-0]"] ?: return null
@@ -34,6 +35,8 @@ data class MainControl(val table: Map<Int, ControlRow> = LECTURE_TABLE) : Combin
             "MemWrite" -> row.memWrite
             "ALUSrc" -> row.aluSrc
             "RegWrite" -> row.regWrite
+            "Jump" -> row.jump
+            "Jalr" -> row.jalr
             else -> row.aluOp
         }
         return value ?: 0
@@ -45,6 +48,17 @@ data class MainControl(val table: Map<Int, ControlRow> = LECTURE_TABLE) : Combin
             0b0000011 to ControlRow(1, 1, 1, 1, 0, 0, 0b00),
             0b0100011 to ControlRow(1, null, 0, 0, 1, 0, 0b00),
             0b1100011 to ControlRow(0, null, 0, 0, 0, 1, 0b01),
+        )
+
+        val EXTENDED_TABLE: Map<Int, ControlRow> = mapOf(
+            0b0110011 to ControlRow(0, 0b00, 1, 0, 0, 0, 0b10, 0, 0),
+            0b0000011 to ControlRow(1, 0b01, 1, 1, 0, 0, 0b00, 0, 0),
+            0b0100011 to ControlRow(1, null, 0, 0, 1, 0, 0b00, 0, 0),
+            0b1100011 to ControlRow(0, null, 0, 0, 0, 1, 0b01, 0, 0),
+            0b0010011 to ControlRow(1, 0b00, 1, 0, 0, 0, 0b00, 0, 0),
+            0b0110111 to ControlRow(null, 0b11, 1, 0, 0, 0, null, 0, 0),
+            0b1101111 to ControlRow(null, 0b10, 1, 0, 0, 0, null, 1, 0),
+            0b1100111 to ControlRow(1, 0b10, 1, 0, 0, 0, 0b00, 1, 1),
         )
     }
 }

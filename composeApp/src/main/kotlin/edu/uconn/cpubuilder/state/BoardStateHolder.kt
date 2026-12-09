@@ -53,9 +53,9 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
         val current = mutableState.value
         when (event) {
             is BoardEvent.PlaceComponent -> {
-                val component = Catalog.create(event.type) ?: return
+                val component = Catalog.create(event.part) ?: return
                 if (!footprintFits(current.placements.values, component, event.origin)) return
-                val id = newId(event.type)
+                val id = newId(component.type)
                 commit(
                     current.copy(
                         placements = current.placements + (id to Placement(id, component, event.origin)),

@@ -35,5 +35,7 @@ data class AluControl(val table: List<AluControlRow> = LECTURE_TABLE) : Combinat
             AluControlRow("1X0111", 0b0000),
             AluControlRow("1X0110", 0b0001),
         )
+
+        val EXTENDED_TABLE = LECTURE_TABLE + AluControlRow("1X0100", 0b0011)
     }
 }

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -39,7 +41,7 @@ fun PartsList(
     onDrop: (type: String, windowPos: Offset) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.background(Palette.panelBackground)) {
+    Column(modifier.background(Palette.panelBackground).verticalScroll(rememberScrollState())) {
         for (part in parts) PartRow(part, ui, onDrop)
     }
 }
@@ -47,7 +49,7 @@ fun PartsList(
 @Composable
 private fun PartRow(part: PartType, ui: WorkbenchUi, onDrop: (String, Offset) -> Unit) {
     val rowOrigin = remember { floatArrayOf(0f, 0f) }
-    val type = part.type
+    val type = part.name
     val shape = remember(type) { Shapes.of(part.create()) }
     Row(
         Modifier
@@ -94,6 +96,6 @@ private fun PartRow(part: PartType, ui: WorkbenchUi, onDrop: (String, Offset) ->
             val y = (size.height - shape.height * c) / 2
             drawOutline(shape, x, y, c, Palette.blockFill, Palette.blockStroke, 1.5f)
         }
-        Text(shape.name, color = Palette.text, fontFamily = BoardFont, fontSize = 13.sp)
+        Text(part.displayName ?: shape.name, color = Palette.text, fontFamily = BoardFont, fontSize = 13.sp)
     }
 }

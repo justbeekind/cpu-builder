@@ -48,6 +48,25 @@ private val table: Map<String, BlockShape> = mapOf(
         4, 4, Outline.GATE, "AND", "AND",
         listOf(left("A", 1), left("B", 3), right("Out", 4, 2)),
     ),
+    "Mux4" to BlockShape(
+        2, 10, Outline.PILL, "Mux (4 inputs)", "Mux",
+        listOf(
+            left("0", 1, inside = true),
+            left("1", 3, inside = true),
+            left("2", 5, inside = true),
+            left("3", 7, inside = true),
+            right("Out", 2, 5),
+            PortAnchor("Select", 1, 0, Side.TOP),
+        ),
+    ),
+    "OrGate" to BlockShape(
+        4, 4, Outline.GATE, "OR", "OR",
+        listOf(left("A", 1), left("B", 3), right("Out", 4, 2)),
+    ),
+    "XorGate" to BlockShape(
+        4, 4, Outline.GATE, "XOR", "XOR",
+        listOf(left("A", 1), left("B", 3), right("Out", 4, 2)),
+    ),
     "RegisterFile" to BlockShape(
         8, 10, Outline.RECT, "Registers", "Registers",
         listOf(
@@ -79,6 +98,13 @@ private val table: Map<String, BlockShape> = mapOf(
         listOf(left("Instruction[6-0]", 7)) +
             rights(5, "Branch", "MemRead", "MemtoReg", "ALUOp", "MemWrite", "ALUSrc", "RegWrite", inside = true),
     ),
+    "MainControlExtended" to BlockShape(
+        5, 18, Outline.OVAL, "Control (extended)", "Control",
+        listOf(left("Instruction[6-0]", 9)) + rights(
+            5, "Branch", "MemRead", "MemtoReg", "ALUOp", "MemWrite", "ALUSrc", "RegWrite", "Jump", "Jalr",
+            inside = true,
+        ),
+    ),
     "ImmGen" to BlockShape(
         4, 4, Outline.OVAL, "Imm Gen", "Imm Gen",
         listOf(left("Instruction[31-0]", 2), right("Imm", 4, 2)),
@@ -93,6 +119,20 @@ private val table: Map<String, BlockShape> = mapOf(
             "Instruction[11-7]",
             "Instruction[31-0]",
             "Instruction[30,14-12]",
+            inside = true,
+        ),
+    ),
+    "InstructionMemoryExtended" to BlockShape(
+        8, 14, Outline.RECT, "Instruction memory (extended)", "Instruction memory",
+        listOf(left("Read address", 2, inside = true)) + rights(
+            8,
+            "Instruction[6-0]",
+            "Instruction[19-15]",
+            "Instruction[24-20]",
+            "Instruction[11-7]",
+            "Instruction[31-0]",
+            "Instruction[30,14-12]",
+            "Instruction[12]",
             inside = true,
         ),
     ),

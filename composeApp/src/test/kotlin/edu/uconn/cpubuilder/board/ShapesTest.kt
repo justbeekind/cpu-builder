@@ -23,7 +23,7 @@ class ShapesTest {
             val component = part.create()
             val shape = Shapes.of(component)
             val ports = (component.inputs + component.outputs).map { it.name }
-            assertEquals(ports.sorted(), shape.anchors.map { it.port }.sorted(), part.type)
+            assertEquals(ports.sorted(), shape.anchors.map { it.port }.sorted(), part.name)
         }
     }
 
@@ -33,14 +33,14 @@ class ShapesTest {
             val shape = Shapes.of(part.create())
             for (a in shape.anchors) {
                 when (a.side) {
-                    Side.LEFT -> assertEquals(0, a.dx, "${part.type} ${a.port}")
-                    Side.RIGHT -> assertEquals(shape.width, a.dx, "${part.type} ${a.port}")
-                    Side.TOP -> assertEquals(0, a.dy, "${part.type} ${a.port}")
-                    Side.BOTTOM -> assertEquals(shape.height, a.dy, "${part.type} ${a.port}")
+                    Side.LEFT -> assertEquals(0, a.dx, "${part.name} ${a.port}")
+                    Side.RIGHT -> assertEquals(shape.width, a.dx, "${part.name} ${a.port}")
+                    Side.TOP -> assertEquals(0, a.dy, "${part.name} ${a.port}")
+                    Side.BOTTOM -> assertEquals(shape.height, a.dy, "${part.name} ${a.port}")
                 }
                 assertTrue(a.dx in 0..shape.width && a.dy in 0..shape.height)
             }
-            assertEquals(shape.anchors.size, shape.anchors.map { it.dx to it.dy }.toSet().size, part.type)
+            assertEquals(shape.anchors.size, shape.anchors.map { it.dx to it.dy }.toSet().size, part.name)
         }
     }
 
@@ -74,19 +74,47 @@ class ShapesTest {
 
     @Test
     fun everyPartHasANameAndTheKnownOnesMatch() {
-        val names = Catalog.parts.associate { it.type to Shapes.of(it.create()).name }
+        val names = Catalog.parts.associate { it.name to Shapes.of(it.create()).name }
         assertTrue(names.values.all { it.isNotEmpty() })
         assertEquals(
             mapOf(
-                "Pc" to "PC", "Adder" to "Add", "Constant" to "Constant 4", "Mux" to "Mux", "AndGate" to "AND",
+                "Pc" to "PC", "Adder" to "Add", "Constant" to "Constant 4", "Mux" to "Mux",
+                "Mux4" to "Mux (4 inputs)", "AndGate" to "AND", "OrGate" to "OR", "XorGate" to "XOR",
                 "RegisterFile" to "Registers", "Alu" to "ALU", "AluControl" to "ALU control",
-                "MainControl" to "Control", "ImmGen" to "Imm Gen", "InstructionMemory" to "Instruction memory",
-                "DataMemory" to "Data memory",
+                "AluControlExtended" to "ALU control", "MainControl" to "Control",
+                "MainControlExtended" to "Control (extended)", "ImmGen" to "Imm Gen",
+                "InstructionMemory" to "Instruction memory",
+                "InstructionMemoryExtended" to "Instruction memory (extended)", "DataMemory" to "Data memory",
             ),
             names,
         )
         assertEquals("Constant 12", Shapes.of(Constant(12)).name)
         assertEquals("AND", Shapes.of(Catalog.create("AndGate")!!).label)
+    }
+
+    @Test
+    fun partsListNamesAreDistinct() {
+        val shown = Catalog.parts.map { it.displayName ?: Shapes.of(it.create()).name }
+        assertEquals(Catalog.parts.size, shown.toSet().size)
+    }
+
+    @Test
+    fun extendedShapes() {
+        fun shape(name: String) = Shapes.of(Catalog.create(name)!!)
+        assertEquals(Triple(4, 4, Outline.GATE), shape("OrGate").let { Triple(it.width, it.height, it.outline) })
+        assertEquals("XOR", shape("XorGate").label)
+        val mux = shape("Mux4")
+        assertEquals(Triple(2, 10, Outline.PILL), Triple(mux.width, mux.height, mux.outline))
+        assertEquals(PortAnchor("2", 0, 5, Side.LEFT, labelInside = true), mux.anchor("2"))
+        assertEquals(PortAnchor("Out", 2, 5, Side.RIGHT), mux.anchor("Out"))
+        assertEquals(PortAnchor("Select", 1, 0, Side.TOP), mux.anchor("Select"))
+        val control = shape("MainControlExtended")
+        assertEquals(5 to 18, control.width to control.height)
+        assertEquals(PortAnchor("Jalr", 5, 17, Side.RIGHT, labelInside = true), control.anchor("Jalr"))
+        assertEquals(PortAnchor("ALUOp", 5, 7, Side.RIGHT, labelInside = true), control.anchor("ALUOp"))
+        val memory = shape("InstructionMemoryExtended")
+        assertEquals(8 to 14, memory.width to memory.height)
+        assertEquals(PortAnchor("Instruction[12]", 8, 13, Side.RIGHT, labelInside = true), memory.anchor("Instruction[12]"))
     }
 
     @Test

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import edu.uconn.cpubuilder.board.Shapes
+import edu.uconn.cpubuilder.board.extendedDatapathLayout
 import edu.uconn.cpubuilder.board.lectureDatapathLayout
 import edu.uconn.cpubuilder.core.circuit.Port
 import edu.uconn.cpubuilder.core.components.Catalog
@@ -69,6 +70,7 @@ object WorkbenchLayout {
         BarItem("Reset", 72),
         BarItem(CYCLE, 90),
         BarItem("Load lecture datapath", 190),
+        BarItem("Load extended datapath", 200),
         BarItem("Clear board", 120),
     )
 
@@ -105,9 +107,9 @@ fun Workbench(
     val runState by run.state.collectAsState()
     val unit = 16f * LocalDensity.current.density
 
-    fun drop(type: String, windowPos: Offset) {
-        val origin = placementOrigin(type, windowPos, ui.boardBounds, ui.transform(unit)) ?: return
-        holder.send(BoardEvent.PlaceComponent(type, origin))
+    fun drop(part: String, windowPos: Offset) {
+        val origin = placementOrigin(part, windowPos, ui.boardBounds, ui.transform(unit)) ?: return
+        holder.send(BoardEvent.PlaceComponent(part, origin))
     }
 
     LaunchedEffect(state) { ui.reconcile(state) }
@@ -166,6 +168,7 @@ private fun TopBar(
             fontFamily = BoardFont, fontSize = 13.sp, textAlign = TextAlign.Center,
         )
         BarButton("Load lecture datapath", true) { holder.send(BoardEvent.Load(lectureDatapathLayout())) }
+        BarButton("Load extended datapath", true) { holder.send(BoardEvent.Load(extendedDatapathLayout())) }
         BarButton("Clear board", state.placements.isNotEmpty() || state.wires.isNotEmpty()) {
             holder.send(BoardEvent.Clear)
         }
