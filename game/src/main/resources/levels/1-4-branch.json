@@ -1,0 +1,70 @@
+{
+  "id": "1-4-branch",
+  "era": 1,
+  "title": "Branch",
+  "kind": "WIRE",
+  "lecture": "3.1",
+  "brief": "So far the PC only moves ahead by 4. beq must jump to another instruction when its two registers are equal. Add an adder that computes the branch target, a gate that decides whether the branch is taken, and a mux that chooses the next PC.",
+  "hints": [
+    "The branch target is the PC plus the offset from the immediate generator. A mux chooses between PC plus 4 and the target, and its output goes to the PC.",
+    "The branch is taken only when the control unit says this is a branch and the ALU says the two registers are equal.",
+    "Remove the wire from PC plus 4 to the PC first. Send PC and Imm to the new adder. Connect Branch from the control unit and Zero from the ALU to the AND gate, and the gate output to the mux Select. PC plus 4 goes to mux input 0, the new adder's Sum to input 1, and the mux output to the PC."
+  ],
+  "palette": [
+    {"part": "Adder", "count": 1},
+    {"part": "AndGate", "count": 1},
+    {"part": "Mux", "count": 1}
+  ],
+  "preplaced": [
+    {"id": "pc", "part": "Pc", "x": 3, "y": 15, "locked": true},
+    {"id": "four", "part": "Constant", "x": 3, "y": 7, "locked": true},
+    {"id": "pcAdd4", "part": "Adder", "x": 9, "y": 3, "locked": true},
+    {"id": "instructionMemory", "part": "InstructionMemory", "x": 12, "y": 16, "locked": true},
+    {"id": "control", "part": "MainControl", "x": 25, "y": 2, "locked": true},
+    {"id": "registers", "part": "RegisterFile", "x": 25, "y": 19, "locked": true},
+    {"id": "immGen", "part": "ImmGen", "x": 26, "y": 32, "locked": true},
+    {"id": "aluSrcMux", "part": "Mux", "x": 37, "y": 25, "locked": true},
+    {"id": "aluControl", "part": "AluControl", "x": 41, "y": 33, "locked": true},
+    {"id": "alu", "part": "Alu", "x": 44, "y": 21, "locked": true},
+    {"id": "dataMemory", "part": "DataMemory", "x": 56, "y": 21, "locked": true},
+    {"id": "memToRegMux", "part": "Mux", "x": 67, "y": 22, "locked": true}
+  ],
+  "wires": [
+    {"from": "pc.Out", "to": "instructionMemory.Read address"},
+    {"from": "pc.Out", "to": "pcAdd4.A"},
+    {"from": "four.Out", "to": "pcAdd4.B"},
+    {"from": "instructionMemory.Instruction[6-0]", "to": "control.Instruction[6-0]"},
+    {"from": "instructionMemory.Instruction[19-15]", "to": "registers.Read register 1"},
+    {"from": "instructionMemory.Instruction[24-20]", "to": "registers.Read register 2"},
+    {"from": "instructionMemory.Instruction[11-7]", "to": "registers.Write register"},
+    {"from": "instructionMemory.Instruction[31-0]", "to": "immGen.Instruction[31-0]"},
+    {"from": "instructionMemory.Instruction[30,14-12]", "to": "aluControl.Instruction[30,14-12]"},
+    {"from": "immGen.Imm", "to": "aluSrcMux.1"},
+    {"from": "registers.Read data 1", "to": "alu.A"},
+    {"from": "registers.Read data 2", "to": "aluSrcMux.0"},
+    {"from": "registers.Read data 2", "to": "dataMemory.Write data"},
+    {"from": "aluSrcMux.Out", "to": "alu.B"},
+    {"from": "control.ALUSrc", "to": "aluSrcMux.Select"},
+    {"from": "control.ALUOp", "to": "aluControl.ALUOp"},
+    {"from": "aluControl.ALU operation", "to": "alu.ALU operation"},
+    {"from": "alu.ALU result", "to": "dataMemory.Address"},
+    {"from": "alu.ALU result", "to": "memToRegMux.0"},
+    {"from": "control.MemRead", "to": "dataMemory.MemRead"},
+    {"from": "control.MemWrite", "to": "dataMemory.MemWrite"},
+    {"from": "dataMemory.Read data", "to": "memToRegMux.1"},
+    {"from": "control.MemtoReg", "to": "memToRegMux.Select"},
+    {"from": "memToRegMux.Out", "to": "registers.Write data"},
+    {"from": "control.RegWrite", "to": "registers.RegWrite"},
+    {"from": "pcAdd4.Sum", "to": "pc.In"}
+  ],
+  "compare": [
+    "PC",
+    "REGISTERS",
+    "MEMORY"
+  ],
+  "tests": [
+    {"name": "branch taken, forward", "program": "beq t1, t2, skip\nadd t3, t3, t4\nadd t4, t4, t4\nskip: sub t5, t4, t3", "registers": {"t1": 5, "t2": 5, "t3": 1, "t4": 2}},
+    {"name": "branch not taken", "program": "beq t1, t2, skip\nadd t3, t3, t4\nskip: sub t5, t4, t3", "registers": {"t1": 5, "t2": 6, "t3": 1, "t4": 2}},
+    {"name": "loop that adds 5 three times", "program": "loop: beq t0, x0, done\nadd t2, t2, t3\nsub t0, t0, t1\nbeq x0, x0, loop\ndone: sw t2, 0(s0)", "registers": {"t0": 3, "t1": 1, "t3": 5, "s0": "0x100"}}
+  ]
+}

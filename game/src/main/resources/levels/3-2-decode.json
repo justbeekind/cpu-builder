@@ -1,0 +1,19 @@
+{
+  "id": "3-2-decode",
+  "era": 3,
+  "title": "Decode machine code",
+  "kind": "ENCODE",
+  "lecture": "1.6",
+  "brief": "Now go the other way. Each task gives you a machine word in hex. Write the assembly instruction it stands for.",
+  "hints": [
+    "The lowest 7 bits are the opcode. They tell you the format and therefore where the other fields are.",
+    "Split the word into its fields, then read each register number and the funct bits. The funct bits choose between instructions such as add and sub, or sll and srl.",
+    "Bit 30 is 1 in a sub and in an arithmetic shift. A lui word holds the upper 20 bits of the constant directly, with no sign handling."
+  ],
+  "encode": [
+    {"kind": "TO_ASSEMBLY", "prompt": "0x409505B3"},
+    {"kind": "TO_ASSEMBLY", "prompt": "0x00030503"},
+    {"kind": "TO_ASSEMBLY", "prompt": "0x01015093"},
+    {"kind": "TO_ASSEMBLY", "prompt": "0xABCDE0B7"}
+  ]
+}

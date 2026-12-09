@@ -48,3 +48,22 @@ internal fun preplacedJson(circuit: Circuit, board: Map<String, Triple<String, I
 }
 
 internal fun extendedPreplacedJson(): JsonObject = preplacedJson(extendedDatapath())
+
+/** Where each part of the lecture datapath sits on the board (the same cells as `LectureLayout.kt`) and its Catalog name. */
+internal val lectureBoard: Map<String, Triple<String, Int, Int>> = mapOf(
+    SingleCycle.PC to Triple("Pc", 3, 15),
+    SingleCycle.FOUR to Triple("Constant", 3, 7),
+    SingleCycle.PC_ADD4 to Triple("Adder", 9, 3),
+    SingleCycle.INSTRUCTION_MEMORY to Triple("InstructionMemory", 12, 16),
+    SingleCycle.CONTROL to Triple("MainControl", 25, 2),
+    SingleCycle.REGISTERS to Triple("RegisterFile", 25, 19),
+    SingleCycle.IMM_GEN to Triple("ImmGen", 26, 32),
+    SingleCycle.ALU_SRC_MUX to Triple("Mux", 37, 25),
+    SingleCycle.ALU_CONTROL to Triple("AluControl", 41, 33),
+    SingleCycle.ALU to Triple("Alu", 44, 21),
+    SingleCycle.BRANCH_ADD to Triple("Adder", 42, 3),
+    SingleCycle.BRANCH_AND to Triple("AndGate", 52, 5),
+    SingleCycle.PC_SRC_MUX to Triple("Mux", 62, 3),
+    SingleCycle.DATA_MEMORY to Triple("DataMemory", 56, 21),
+    SingleCycle.MEM_TO_REG_MUX to Triple("Mux", 67, 22),
+)

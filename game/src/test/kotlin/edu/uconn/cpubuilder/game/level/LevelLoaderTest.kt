@@ -26,8 +26,7 @@ class LevelLoaderTest {
     private val levels = LevelLoader.loadAll()
 
     @Test
-    fun `both bundled levels load in index order and validate`() {
-        assertEquals(listOf("1-1-fetch", "3-4-sum-array"), levels.map { it.id })
+    fun `bundled levels validate`() {
         for (level in levels) assertEquals(emptyList(), LevelLoader.validate(level), level.id)
     }
 

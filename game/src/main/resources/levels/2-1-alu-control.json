@@ -1,0 +1,85 @@
+{
+  "id": "2-1-alu-control",
+  "era": 2,
+  "title": "ALU control table",
+  "kind": "TABLE",
+  "lecture": "3.2",
+  "brief": "The datapath is finished, but the ALU control has lost its table. It turns the 2-bit ALUOp and the instruction's funct bits into a 4-bit ALU operation. Fill in the ALU operation for every row so that lw, sw, beq, add, sub, and, and or all work.",
+  "hints": [
+    "ALUOp 00 means lw or sw, which add. ALUOp 01 means beq, which subtracts. ALUOp 10 means an R-type instruction, so the funct bits decide.",
+    "The ALU operation codes are 0000 for AND, 0001 for OR, 0010 for add, and 0110 for subtract.",
+    "The R-type rows are add 0010, sub 0110, and 0000, and or 0001. Only sub has the instruction bit 30 set to 1."
+  ],
+  "preplaced": [
+    {"id": "pc", "part": "Pc", "x": 3, "y": 15, "locked": true},
+    {"id": "four", "part": "Constant", "x": 3, "y": 7, "locked": true},
+    {"id": "pcAdd4", "part": "Adder", "x": 9, "y": 3, "locked": true},
+    {"id": "instructionMemory", "part": "InstructionMemory", "x": 12, "y": 16, "locked": true},
+    {"id": "control", "part": "MainControl", "x": 25, "y": 2, "locked": true},
+    {"id": "registers", "part": "RegisterFile", "x": 25, "y": 19, "locked": true},
+    {"id": "immGen", "part": "ImmGen", "x": 26, "y": 32, "locked": true},
+    {"id": "aluSrcMux", "part": "Mux", "x": 37, "y": 25, "locked": true},
+    {"id": "aluControl", "part": "AluControl", "x": 41, "y": 33, "locked": true},
+    {"id": "alu", "part": "Alu", "x": 44, "y": 21, "locked": true},
+    {"id": "branchAdd", "part": "Adder", "x": 42, "y": 3, "locked": true},
+    {"id": "branchAnd", "part": "AndGate", "x": 52, "y": 5, "locked": true},
+    {"id": "pcSrcMux", "part": "Mux", "x": 62, "y": 3, "locked": true},
+    {"id": "dataMemory", "part": "DataMemory", "x": 56, "y": 21, "locked": true},
+    {"id": "memToRegMux", "part": "Mux", "x": 67, "y": 22, "locked": true}
+  ],
+  "wires": [
+    {"from": "pc.Out", "to": "instructionMemory.Read address"},
+    {"from": "pc.Out", "to": "pcAdd4.A"},
+    {"from": "pc.Out", "to": "branchAdd.A"},
+    {"from": "four.Out", "to": "pcAdd4.B"},
+    {"from": "pcAdd4.Sum", "to": "pcSrcMux.0"},
+    {"from": "branchAdd.Sum", "to": "pcSrcMux.1"},
+    {"from": "pcSrcMux.Out", "to": "pc.In"},
+    {"from": "instructionMemory.Instruction[6-0]", "to": "control.Instruction[6-0]"},
+    {"from": "instructionMemory.Instruction[19-15]", "to": "registers.Read register 1"},
+    {"from": "instructionMemory.Instruction[24-20]", "to": "registers.Read register 2"},
+    {"from": "instructionMemory.Instruction[11-7]", "to": "registers.Write register"},
+    {"from": "instructionMemory.Instruction[31-0]", "to": "immGen.Instruction[31-0]"},
+    {"from": "instructionMemory.Instruction[30,14-12]", "to": "aluControl.Instruction[30,14-12]"},
+    {"from": "immGen.Imm", "to": "aluSrcMux.1"},
+    {"from": "immGen.Imm", "to": "branchAdd.B"},
+    {"from": "registers.Read data 1", "to": "alu.A"},
+    {"from": "registers.Read data 2", "to": "aluSrcMux.0"},
+    {"from": "registers.Read data 2", "to": "dataMemory.Write data"},
+    {"from": "aluSrcMux.Out", "to": "alu.B"},
+    {"from": "control.ALUSrc", "to": "aluSrcMux.Select"},
+    {"from": "control.ALUOp", "to": "aluControl.ALUOp"},
+    {"from": "aluControl.ALU operation", "to": "alu.ALU operation"},
+    {"from": "alu.ALU result", "to": "dataMemory.Address"},
+    {"from": "alu.ALU result", "to": "memToRegMux.0"},
+    {"from": "control.Branch", "to": "branchAnd.A"},
+    {"from": "alu.Zero", "to": "branchAnd.B"},
+    {"from": "branchAnd.Out", "to": "pcSrcMux.Select"},
+    {"from": "control.MemRead", "to": "dataMemory.MemRead"},
+    {"from": "control.MemWrite", "to": "dataMemory.MemWrite"},
+    {"from": "dataMemory.Read data", "to": "memToRegMux.1"},
+    {"from": "control.MemtoReg", "to": "memToRegMux.Select"},
+    {"from": "memToRegMux.Out", "to": "registers.Write data"},
+    {"from": "control.RegWrite", "to": "registers.RegWrite"}
+  ],
+  "compare": [
+    "PC",
+    "REGISTERS",
+    "MEMORY"
+  ],
+  "tests": [
+    {"name": "arithmetic and memory", "program": "add t0, t1, t2\nsub t3, t4, t5\nand s1, s2, s3\nor a0, a1, a2\nlw s4, 0(s5)\nsw t0, 4(s5)\nsw a0, -4(s5)", "registers": {"t1": 12, "t2": 10, "t4": "0xF0", "t5": "0x3C", "s2": "0xFF", "s3": "0x0F", "a1": "0xF0F0", "a2": "0x0FF0", "s5": "0x100"}, "memory": {"0x100": "0x1234"}},
+    {"name": "branch taken and not taken", "program": "beq t1, t2, first\nadd a4, t1, t3\nfirst: beq t1, t3, second\nsub a5, t1, t3\nsecond: or a6, t1, t3", "registers": {"t1": 12, "t2": 12, "t3": 3}}
+  ],
+  "table": {
+    "block": "aluControl",
+    "blank": [
+      "00XXXX",
+      "X1XXXX",
+      "1X0000",
+      "1X1000",
+      "1X0111",
+      "1X0110"
+    ]
+  }
+}

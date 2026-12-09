@@ -1,0 +1,19 @@
+{
+  "id": "3-3-branch-offsets",
+  "era": 3,
+  "title": "Branch and jump offsets",
+  "kind": "ENCODE",
+  "lecture": "1.8",
+  "brief": "Branch and jump instructions store their target as an offset from the instruction's own address. The bits of that offset are scattered across the word. Work out the offset each word stands for, as a decimal number or as 0x hex.",
+  "hints": [
+    "A branch offset is always even, so bit 0 is not stored. The stored bits are 12, 10 to 5, 4 to 1, and 11, and bit 12 is the sign.",
+    "Put the scattered bits back in order to rebuild the number, then extend the sign from the top bit before you read it as a negative or positive value.",
+    "A jal offset has 21 bits: bit 20 is the sign, bits 10 to 1 are in bits 30 to 21 of the word, bit 11 is in bit 20, and bits 19 to 12 are in bits 19 to 12. The instruction address does not change the offset."
+  ],
+  "encode": [
+    {"kind": "IMMEDIATE", "prompt": "0xFE0006E3", "address": 80020},
+    {"kind": "IMMEDIATE", "prompt": "0xFCB510E3", "address": "0x0040004C"},
+    {"kind": "IMMEDIATE", "prompt": "0x529AB06F"},
+    {"kind": "IMMEDIATE", "prompt": "0x7CB51863"}
+  ]
+}

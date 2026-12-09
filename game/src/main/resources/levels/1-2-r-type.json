@@ -1,0 +1,43 @@
+{
+  "id": "1-2-r-type",
+  "era": 1,
+  "title": "R-type",
+  "kind": "WIRE",
+  "lecture": "3.1",
+  "brief": "The processor can fetch instructions, but it cannot run any yet. Add the register file and the ALU so that add, sub, and, and or can read two registers, compute a result, and write it to a third register. The control unit and the ALU control are already in place.",
+  "hints": [
+    "The instruction memory splits the instruction into fields. Send the register numbers to the register file: bits 19 to 15 and 24 to 20 pick the two registers to read, and bits 11 to 7 pick the register to write.",
+    "The two values read from the register file go to the ALU. The ALU control chooses which operation the ALU does. The ALU result goes back to the register file's write data.",
+    "Connect Read data 1 to A and Read data 2 to B on the ALU, ALU operation from the ALU control to the ALU, ALU result to Write data, and RegWrite from the control unit to RegWrite on the register file."
+  ],
+  "palette": [
+    {"part": "RegisterFile", "count": 1},
+    {"part": "Alu", "count": 1}
+  ],
+  "preplaced": [
+    {"id": "pc", "part": "Pc", "x": 3, "y": 15, "locked": true},
+    {"id": "four", "part": "Constant", "x": 3, "y": 7, "locked": true},
+    {"id": "pcAdd4", "part": "Adder", "x": 9, "y": 3, "locked": true},
+    {"id": "instructionMemory", "part": "InstructionMemory", "x": 12, "y": 16, "locked": true},
+    {"id": "control", "part": "MainControl", "x": 25, "y": 2, "locked": true},
+    {"id": "aluControl", "part": "AluControl", "x": 41, "y": 33, "locked": true}
+  ],
+  "wires": [
+    {"from": "pc.Out", "to": "instructionMemory.Read address"},
+    {"from": "pc.Out", "to": "pcAdd4.A"},
+    {"from": "four.Out", "to": "pcAdd4.B"},
+    {"from": "pcAdd4.Sum", "to": "pc.In"},
+    {"from": "instructionMemory.Instruction[6-0]", "to": "control.Instruction[6-0]"},
+    {"from": "control.ALUOp", "to": "aluControl.ALUOp"},
+    {"from": "instructionMemory.Instruction[30,14-12]", "to": "aluControl.Instruction[30,14-12]"}
+  ],
+  "compare": [
+    "PC",
+    "REGISTERS"
+  ],
+  "tests": [
+    {"name": "add and subtract", "program": "add t0, t1, t2\nsub t4, t1, t2\nsub t5, t2, t1\nadd t3, t3, t1", "registers": {"t1": 100, "t2": 58, "t3": 7}},
+    {"name": "and and or", "program": "and t3, t1, t2\nor t4, t1, t2\nand t5, t4, t1\nor t2, t2, t3", "registers": {"t1": "0x0F0F", "t2": "0x00FF"}},
+    {"name": "writing x0 does nothing", "program": "add x0, t1, t2\nadd t3, x0, t1\nsub t4, x0, t2\nor t5, t1, x0", "registers": {"t1": 5, "t2": 9}}
+  ]
+}

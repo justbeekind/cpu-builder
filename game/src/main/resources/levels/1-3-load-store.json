@@ -1,0 +1,55 @@
+{
+  "id": "1-3-load-store",
+  "era": 1,
+  "title": "Load and store",
+  "kind": "WIRE",
+  "lecture": "3.1",
+  "brief": "The processor can run R-type instructions, but lw and sw need more. lw adds an offset from the instruction to a register to find an address, then reads memory. sw does the same and writes memory. Add the immediate generator, a second input for the ALU, and the data memory, and let the result written to a register come from either the ALU or memory.",
+  "hints": [
+    "The immediate generator reads the whole instruction and produces the offset. A mux in front of ALU input B chooses between Read data 2 and the offset. The ALUSrc control signal makes that choice.",
+    "The ALU result is the memory address. Memory's Read data and the ALU result both go to a second mux, whose output goes to Write data on the register file. MemtoReg picks the mux input.",
+    "Remove the wires Read data 2 to ALU B and ALU result to Write data first. Send Read data 2 to input 0 of the first mux and to the memory's Write data, Imm to input 1, and the mux output to ALU B. Send ALU result to the memory's Address and to input 0 of the second mux, and memory's Read data to input 1. Wire MemRead, MemWrite, ALUSrc, and MemtoReg from the control unit."
+  ],
+  "palette": [
+    {"part": "ImmGen", "count": 1},
+    {"part": "Mux", "count": 2},
+    {"part": "DataMemory", "count": 1}
+  ],
+  "preplaced": [
+    {"id": "pc", "part": "Pc", "x": 3, "y": 15, "locked": true},
+    {"id": "four", "part": "Constant", "x": 3, "y": 7, "locked": true},
+    {"id": "pcAdd4", "part": "Adder", "x": 9, "y": 3, "locked": true},
+    {"id": "instructionMemory", "part": "InstructionMemory", "x": 12, "y": 16, "locked": true},
+    {"id": "control", "part": "MainControl", "x": 25, "y": 2, "locked": true},
+    {"id": "registers", "part": "RegisterFile", "x": 25, "y": 19, "locked": true},
+    {"id": "aluControl", "part": "AluControl", "x": 41, "y": 33, "locked": true},
+    {"id": "alu", "part": "Alu", "x": 44, "y": 21, "locked": true}
+  ],
+  "wires": [
+    {"from": "pc.Out", "to": "instructionMemory.Read address"},
+    {"from": "pc.Out", "to": "pcAdd4.A"},
+    {"from": "four.Out", "to": "pcAdd4.B"},
+    {"from": "pcAdd4.Sum", "to": "pc.In"},
+    {"from": "instructionMemory.Instruction[6-0]", "to": "control.Instruction[6-0]"},
+    {"from": "control.ALUOp", "to": "aluControl.ALUOp"},
+    {"from": "instructionMemory.Instruction[30,14-12]", "to": "aluControl.Instruction[30,14-12]"},
+    {"from": "instructionMemory.Instruction[19-15]", "to": "registers.Read register 1"},
+    {"from": "instructionMemory.Instruction[24-20]", "to": "registers.Read register 2"},
+    {"from": "instructionMemory.Instruction[11-7]", "to": "registers.Write register"},
+    {"from": "registers.Read data 1", "to": "alu.A"},
+    {"from": "registers.Read data 2", "to": "alu.B"},
+    {"from": "aluControl.ALU operation", "to": "alu.ALU operation"},
+    {"from": "alu.ALU result", "to": "registers.Write data"},
+    {"from": "control.RegWrite", "to": "registers.RegWrite"}
+  ],
+  "compare": [
+    "PC",
+    "REGISTERS",
+    "MEMORY"
+  ],
+  "tests": [
+    {"name": "load with offsets", "program": "lw t1, 0(s0)\nlw t2, 4(s0)\nlw t3, -4(s0)\nadd t4, t1, t2\nsub t5, t3, t1", "registers": {"s0": "0x100"}, "memory": {"0x0FC": -33, "0x100": 11, "0x104": 22}},
+    {"name": "store with offsets", "program": "sw t1, 0(s0)\nsw t2, 8(s0)\nsw t1, -8(s0)\nadd t3, t1, t2\nsw t3, 4(s0)", "registers": {"s0": "0x200", "t1": 77, "t2": -5}},
+    {"name": "store then load the same word", "program": "sw t1, 12(s0)\nlw t2, 12(s0)\nadd t3, t2, t2\nsw t3, 16(s0)\nlw s1, 16(s0)", "registers": {"s0": "0x300", "t1": "0x1234"}}
+  ]
+}

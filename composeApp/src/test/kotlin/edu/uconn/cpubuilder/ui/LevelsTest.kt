@@ -50,7 +50,8 @@ private val boardOrigin = Offset(190f, 48f)
 
 class LevelsTest {
     private val store = SaveStore(Files.createTempDirectory("cpu-builder-ui").resolve("save.json"))
-    private val levels = LevelLoader.loadAll()
+    private val bundled = LevelLoader.loadAll()
+    private val levels = bundled.filter { it.id == "1-1-fetch" || it.id == "3-4-sum-array" }
     private val window = Offset(WIDTH.toFloat(), HEIGHT.toFloat())
     private var workspace: Workspace? = null
     private var app = AppStateHolder(levels, store)
@@ -155,13 +156,22 @@ class LevelsTest {
     fun `level select shows both levels and the second is locked`() {
         frame()
         assertEquals(Screen.LevelSelect, app.state.value.screen)
-        screenshot("level-select")
         click(sumCard)
         assertEquals(Screen.LevelSelect, app.state.value.screen)
         click(firstCard)
         assertEquals(Screen.Playing("1-1-fetch"), app.state.value.screen)
         assertTrue(session.contractOpen)
         screenshot("contract-card")
+    }
+
+    @Test
+    fun `level select fits the cards of all three eras`() {
+        app = AppStateHolder(bundled, store)
+        scene.close()
+        scene = newScene()
+        frame()
+        assertEquals(Screen.LevelSelect, app.state.value.screen)
+        screenshot("level-select")
     }
 
     @Test

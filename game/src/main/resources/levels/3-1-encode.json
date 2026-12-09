@@ -1,0 +1,19 @@
+{
+  "id": "3-1-encode",
+  "era": 3,
+  "title": "Encode by hand",
+  "kind": "ENCODE",
+  "lecture": "1.6",
+  "brief": "The processor reads machine code, so every instruction is a 32-bit number. Turn each assembly instruction into its machine word, written in hex.",
+  "hints": [
+    "Find the instruction's format first: add is R-type, addi and lw are I-type, and sw is S-type. Each format puts the fields in different bit positions.",
+    "Write the fields in binary from the most significant bit down, then group the bits in fours to get hex digits.",
+    "An S-type immediate is split in two. The upper 7 bits of the offset go in bits 31 to 25 and the lower 5 bits go in bits 11 to 7. A negative offset is written in two's complement."
+  ],
+  "encode": [
+    {"kind": "TO_MACHINE", "prompt": "add x1, x2, x3"},
+    {"kind": "TO_MACHINE", "prompt": "addi x1, x2, 32"},
+    {"kind": "TO_MACHINE", "prompt": "lw x10, 16(x20)"},
+    {"kind": "TO_MACHINE", "prompt": "sw x20, -4(x10)"}
+  ]
+}
