@@ -22,9 +22,7 @@ object SingleCycle {
     const val MEM_TO_REG_MUX = "memToRegMux"
 }
 
-private fun ref(text: String) = PortRef(text.substringBefore('.'), text.substringAfter('.'))
-
-private fun wires(vararg pairs: Pair<String, String>) = pairs.map { (from, to) -> Wire(ref(from), ref(to)) }
+private fun wires(vararg pairs: Pair<String, String>) = pairs.map { (from, to) -> Wire(PortRef.parse(from), PortRef.parse(to)) }
 
 fun singleCycleDatapath(): Circuit = Circuit(
     components = mapOf(

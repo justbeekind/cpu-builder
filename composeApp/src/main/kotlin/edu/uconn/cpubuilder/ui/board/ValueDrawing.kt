@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import edu.uconn.cpubuilder.board.Cell
 import edu.uconn.cpubuilder.core.circuit.PortRef
 import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.state.BoardState

@@ -1,5 +1,7 @@
 package edu.uconn.cpubuilder.ui.board
 
+import edu.uconn.cpubuilder.board.Cell
+import edu.uconn.cpubuilder.board.Shapes
 import androidx.compose.ui.geometry.Offset
 import kotlin.test.Test
 import kotlin.test.assertEquals

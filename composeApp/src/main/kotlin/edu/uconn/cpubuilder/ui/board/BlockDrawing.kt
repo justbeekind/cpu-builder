@@ -12,9 +12,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.TextStyle
-import edu.uconn.cpubuilder.core.circuit.Component
+import edu.uconn.cpubuilder.board.BlockShape
+import edu.uconn.cpubuilder.board.Outline
+import edu.uconn.cpubuilder.board.Placement
+import edu.uconn.cpubuilder.board.PortAnchor
+import edu.uconn.cpubuilder.board.Shapes
+import edu.uconn.cpubuilder.board.Side
 import edu.uconn.cpubuilder.core.circuit.SignalKind
-import edu.uconn.cpubuilder.state.Placement
 import edu.uconn.cpubuilder.ui.theme.BoardFont
 import edu.uconn.cpubuilder.ui.theme.Palette
 import kotlin.math.abs
@@ -23,8 +27,6 @@ import kotlin.math.min
 import kotlin.math.sqrt
 
 fun kindColor(kind: SignalKind) = if (kind == SignalKind.DATA) Palette.data else Palette.control
-
-fun displayLabel(component: Component<*>, shape: BlockShape) = if (component.type == "AndGate") "AND" else shape.label
 
 private fun chord(radius: Float, offset: Float) = sqrt(max(0f, radius * radius - offset * offset))
 
@@ -128,20 +130,12 @@ private const val LABEL_ZOOM = 0.6f
 
 private class PortLabel(val anchor: PortAnchor, val inside: Boolean)
 
-private fun labelsInside(component: Component<*>, shape: BlockShape, anchor: PortAnchor) = when (component.type) {
-    "Pc", "Constant" -> false
-    "MainControl" -> anchor.side == Side.RIGHT
-    "Alu" -> true
-    "Mux" -> anchor.port == "0" || anchor.port == "1"
-    else -> shape.outline == Outline.RECT
-}
-
-private fun portLabels(component: Component<*>, shape: BlockShape, zoom: Float): List<PortLabel> {
+private fun portLabels(shape: BlockShape, zoom: Float): List<PortLabel> {
     if (zoom < LABEL_ZOOM) return emptyList()
     return shape.anchors.mapNotNull { anchor ->
         when {
             anchor.side == Side.TOP || anchor.side == Side.BOTTOM -> PortLabel(anchor, inside = false)
-            labelsInside(component, shape, anchor) -> PortLabel(anchor, inside = true)
+            anchor.labelInside -> PortLabel(anchor, inside = true)
             else -> null
         }
     }
@@ -181,10 +175,10 @@ fun DrawScope.drawBlock(placement: Placement, view: ViewTransform, selected: Boo
         drawCircle(color, dotRadius, point)
     }
 
-    val labels = portLabels(component, shape, view.zoom)
+    val labels = portLabels(shape, view.zoom)
     for (label in labels) drawPortLabel(label, shape, origin, c, measurer, portStyle)
 
-    val text = displayLabel(component, shape)
+    val text = shape.label
     if (text.isNotEmpty()) {
         val available = (if (shape.outline == Outline.OVAL) shape.width * c * 0.85f else shape.width * c) - 4f
         var layout = measurer.measure(text, blockStyle, softWrap = false, maxLines = 1)

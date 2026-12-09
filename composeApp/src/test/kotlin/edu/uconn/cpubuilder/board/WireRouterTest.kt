@@ -1,4 +1,4 @@
-package edu.uconn.cpubuilder.ui.board
+package edu.uconn.cpubuilder.board
 
 import kotlin.math.sign
 import kotlin.random.Random

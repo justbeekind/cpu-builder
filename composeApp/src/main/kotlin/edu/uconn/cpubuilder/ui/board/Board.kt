@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -22,6 +23,17 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import edu.uconn.cpubuilder.board.Cell
+import edu.uconn.cpubuilder.board.Shapes
+import edu.uconn.cpubuilder.board.blockAt
+import edu.uconn.cpubuilder.board.footprintFits
+import edu.uconn.cpubuilder.board.obstacles
+import edu.uconn.cpubuilder.board.portAt
+import edu.uconn.cpubuilder.board.portCell
+import edu.uconn.cpubuilder.board.portSide
+import edu.uconn.cpubuilder.board.route
+import edu.uconn.cpubuilder.board.wirePaths
+import edu.uconn.cpubuilder.core.circuit.Component
 import edu.uconn.cpubuilder.core.circuit.PortRef
 import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.core.components.Catalog
@@ -44,7 +56,7 @@ fun Board(
     unit: Float,
     modifier: Modifier = Modifier,
 ) {
-    val paths = remember(state.placements, state.wires) { wirePaths(state) }
+    val paths = remember(state.placements, state.wires) { wirePaths(state.placements, state.wires) }
     val currentPaths by rememberUpdatedState(paths)
     val gestures = remember(holder, ui, unit) { BoardGestures(holder, ui, unit) { currentPaths } }
     val measurer = rememberTextMeasurer()
@@ -86,7 +98,7 @@ private fun DrawScope.drawBoard(
     drawGrid(view)
 
     val hover = ui.hover?.let { view.toCell(it) }
-    val hoveredBlock = hover?.let { blockAt(state, it.x, it.y) }
+    val hoveredBlock = hover?.let { blockAt(state.placements.values, it.x, it.y) }
     val selection = state.selection
 
     for (wire in state.wires) {
@@ -104,12 +116,12 @@ private fun DrawScope.drawBoard(
     }
     drawValueChips(state, paths, run, view, measurer)
 
-    val gesture = ui.gesture
-    when (gesture) {
+    when (val gesture = ui.live(state)) {
         is Gesture.Wiring -> drawWiringPreview(state, gesture, view)
         is Gesture.MoveBlock -> {
             val placement = state.placements.getValue(gesture.id)
-            drawGhost(placement.component, gesture.origin, footprintFits(state, placement.component, gesture.origin, gesture.id), view)
+            val fits = footprintFits(state.placements.values, placement.component, gesture.origin, gesture.id)
+            drawGhost(placement.component, gesture.origin, fits, view)
         }
         else -> Unit
     }
@@ -117,7 +129,7 @@ private fun DrawScope.drawBoard(
     ui.partDrag?.let { drag ->
         val origin = placementOrigin(drag.type, drag.pos, ui.boardBounds, view) ?: return@let
         val component = Catalog.create(drag.type) ?: return@let
-        drawGhost(component, origin, footprintFits(state, component, origin), view)
+        drawGhost(component, origin, footprintFits(state.placements.values, component, origin), view)
     }
 
     if (hover != null) drawPortTooltip(state, hover, ui.hover!!, measurer, view)
@@ -157,7 +169,7 @@ private fun DrawScope.drawPolyline(points: List<Cell>, color: Color, width: Floa
     }
 }
 
-private fun DrawScope.drawGhost(component: edu.uconn.cpubuilder.core.circuit.Component<*>, origin: Cell, fits: Boolean, view: ViewTransform) {
+private fun DrawScope.drawGhost(component: Component<*>, origin: Cell, fits: Boolean, view: ViewTransform) {
     val p = view.toPx(origin)
     drawOutline(Shapes.of(component), p.x, p.y, view.cellPx, null, if (fits) Palette.data else Palette.invalid, 2f, dashed = true)
 }
@@ -169,7 +181,7 @@ private fun DrawScope.drawWiringPreview(state: BoardState, gesture: Gesture.Wiri
     val target = wireTarget(state, gesture.from, pointer)
     val color = kindColor(output.kind)
     val path = route(
-        portCell(from, gesture.from.port), portSide(from, gesture.from.port), target.end, target.endSide, obstacles(state),
+        portCell(from, gesture.from.port), portSide(from, gesture.from.port), target.end, target.endSide, obstacles(state.placements.values),
     )
     drawPolyline(path, color, 2f, view, dashed = true)
 
@@ -188,7 +200,7 @@ private fun DrawScope.drawWiringPreview(state: BoardState, gesture: Gesture.Wiri
 }
 
 private fun DrawScope.drawPortTooltip(state: BoardState, hover: Offset, hoverPx: Offset, measurer: TextMeasurer, view: ViewTransform) {
-    val hit = portAt(state, hover.x, hover.y) ?: return
+    val hit = portAt(state.placements.values, hover.x, hover.y) ?: return
     val component = state.placements.getValue(hit.ref.component).component
     val port = (component.inputs + component.outputs).first { it.name == hit.ref.port }
     val bits = if (port.width == 1) "1 bit" else "${port.width} bits"
@@ -197,11 +209,11 @@ private fun DrawScope.drawPortTooltip(state: BoardState, hover: Offset, hoverPx:
     val topLeft = Offset(hoverPx.x + 12f, hoverPx.y + 14f)
     drawRoundRect(
         Palette.panelBackground, topLeft - Offset(6f, 4f),
-        androidx.compose.ui.geometry.Size(layout.size.width + 12f, layout.size.height + 8f), CornerRadius(4f),
+        Size(layout.size.width + 12f, layout.size.height + 8f), CornerRadius(4f),
     )
     drawRoundRect(
         Palette.blockStroke, topLeft - Offset(6f, 4f),
-        androidx.compose.ui.geometry.Size(layout.size.width + 12f, layout.size.height + 8f), CornerRadius(4f), style = Stroke(1f),
+        Size(layout.size.width + 12f, layout.size.height + 8f), CornerRadius(4f), style = Stroke(1f),
     )
     drawText(layout, topLeft = topLeft)
 }

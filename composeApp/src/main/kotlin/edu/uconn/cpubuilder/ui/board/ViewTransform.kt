@@ -1,6 +1,7 @@
 package edu.uconn.cpubuilder.ui.board
 
 import androidx.compose.ui.geometry.Offset
+import edu.uconn.cpubuilder.board.Cell
 
 /** Maps between board-local pixels and cell units. [unit] is the pixel size of one cell at zoom 1. */
 data class ViewTransform(val pan: Offset = Offset.Zero, val zoom: Float = 1f, val unit: Float = 16f) {

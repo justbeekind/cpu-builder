@@ -2,6 +2,14 @@ package edu.uconn.cpubuilder.core.circuit
 
 data class PortRef(val component: String, val port: String) {
     override fun toString() = "$component.$port"
+
+    companion object {
+        /** Splits at the first dot: "instructionMemory.Instruction[30,14-12]" is port "Instruction[30,14-12]". */
+        fun parse(text: String): PortRef {
+            require('.' in text) { "Port reference needs a dot: $text" }
+            return PortRef(text.substringBefore('.'), text.substringAfter('.'))
+        }
+    }
 }
 
 /** Connects an output ([from]) to an input ([to]). One output may feed many inputs. */

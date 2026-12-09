@@ -1,9 +1,16 @@
 package edu.uconn.cpubuilder.state
 
+import edu.uconn.cpubuilder.board.BoardLayout
+import edu.uconn.cpubuilder.board.Placement
+import edu.uconn.cpubuilder.board.lectureDatapathLayout
 import edu.uconn.cpubuilder.core.circuit.PortRef
+import edu.uconn.cpubuilder.core.components.Alu
+import edu.uconn.cpubuilder.core.components.Constant
+import edu.uconn.cpubuilder.core.components.Mux
+import edu.uconn.cpubuilder.core.components.RegisterFile
 import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.core.components.singleCycleDatapath
-import edu.uconn.cpubuilder.ui.board.Cell
+import edu.uconn.cpubuilder.board.Cell
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -93,7 +100,7 @@ class BoardStateHolderTest {
         place("AndGate", 0)
         place("Mux", 10)
         holder.send(BoardEvent.RemoveComponent("andGate1"))
-        assertEquals("AndGate removed", state.notice)
+        assertEquals("AND removed", state.notice)
         assertEquals(Selection.Block("mux1"), state.selection)
     }
 
@@ -268,20 +275,98 @@ class BoardStateHolderTest {
         assertFalse(state.canUndo)
     }
 
+    private val pairLayout = BoardLayout(
+        listOf(
+            Placement("alu1", Alu(), Cell(0, 0)),
+            Placement("registerFile1", RegisterFile(), Cell(20, 0)),
+        ),
+        listOf(Wire(ref("registerFile1.Read data 1"), ref("alu1.A"))),
+    )
+
     @Test
     fun loadReplacesTheBoardAsOneUndoableStep() {
         place("Mux", 0)
         val before = state
-        holder.send(BoardEvent.Load(listOf(
-            BoardEvent.PlaceComponent("Alu", Cell(0, 0)),
-            BoardEvent.PlaceComponent("RegisterFile", Cell(20, 0)),
-            BoardEvent.ConnectPorts(ref("registerFile1.Read data 1"), ref("alu1.A")),
-        )))
+        holder.send(BoardEvent.Load(pairLayout))
         assertEquals(setOf("alu1", "registerFile1"), state.placements.keys)
-        assertEquals(1, state.wires.size)
+        assertEquals(pairLayout.wires, state.wires)
         assertNull(state.selection)
         holder.send(BoardEvent.Undo)
         assertEquals(before.placements, state.placements)
         assertEquals(before.wires, state.wires)
+    }
+
+    @Test
+    fun loadIsRejectedWithADuplicateId() {
+        place("Mux", 0)
+        assertRejected {
+            holder.send(
+                BoardEvent.Load(BoardLayout(listOf(Placement("a", Mux(), Cell(0, 0)), Placement("a", Mux(), Cell(20, 0))), emptyList())),
+            )
+        }
+    }
+
+    @Test
+    fun loadIsRejectedWhenBlocksOverlapOrCrowd() {
+        place("Mux", 0)
+        for (second in listOf(Cell(0, 0), Cell(3, 0))) {
+            assertRejected {
+                val placements = listOf(Placement("a", Mux(), Cell(0, 0)), Placement("b", Mux(), second))
+                holder.send(BoardEvent.Load(BoardLayout(placements, emptyList())))
+            }
+        }
+    }
+
+    @Test
+    fun loadIsRejectedWithAWidthMismatchedWire() {
+        place("Mux", 0)
+        val placements = listOf(Placement("c", Constant(4), Cell(0, 0)), Placement("m", Mux(), Cell(20, 0)))
+        assertRejected {
+            holder.send(BoardEvent.Load(BoardLayout(placements, listOf(Wire(ref("c.Out"), ref("m.Select"))))))
+        }
+    }
+
+    @Test
+    fun loadIsRejectedWithAnUnknownPortOrTwoDrivers() {
+        val placements = listOf(
+            Placement("c", Constant(4), Cell(0, 0)),
+            Placement("d", Constant(5), Cell(10, 0)),
+            Placement("m", Mux(), Cell(20, 0)),
+        )
+        assertRejected {
+            holder.send(BoardEvent.Load(BoardLayout(placements, listOf(Wire(ref("c.Out"), ref("m.Nope"))))))
+        }
+        assertRejected {
+            holder.send(
+                BoardEvent.Load(BoardLayout(placements, listOf(Wire(ref("c.Out"), ref("m.0")), Wire(ref("d.Out"), ref("m.0"))))),
+            )
+        }
+    }
+
+    @Test
+    fun generatedIdsSkipIdsAlreadyOnTheBoard() {
+        holder.send(BoardEvent.Load(BoardLayout(listOf(Placement("mux1", Mux(), Cell(0, 0))), emptyList())))
+        place("Mux", 20)
+        assertEquals(setOf("mux1", "mux2"), state.placements.keys)
+    }
+
+    @Test
+    fun loadAcceptsACombinationalLoop() {
+        val placements = listOf(Placement("m", Mux(), Cell(0, 0)))
+        holder.send(BoardEvent.Load(BoardLayout(placements, listOf(Wire(ref("m.Out"), ref("m.0"))))))
+        assertEquals(setOf("m"), state.placements.keys)
+    }
+
+    @Test
+    fun lectureLayoutLoadsWithItsOwnIdsAndLaterIdsSkipThem() {
+        holder.send(BoardEvent.Load(lectureDatapathLayout()))
+        assertEquals(15, state.placements.size)
+        assertEquals(33, state.wires.size)
+        assertTrue("pc" in state.placements && "alu" in state.placements && "registers" in state.placements)
+        assertEquals(emptyList(), state.toCircuit().check())
+        place("Mux", 100)
+        assertEquals("mux1", (state.selection as Selection.Block).id)
+        place("Mux", 120)
+        assertEquals("mux2", (state.selection as Selection.Block).id)
     }
 }

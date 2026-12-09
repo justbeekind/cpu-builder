@@ -22,8 +22,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import edu.uconn.cpubuilder.core.components.Catalog
-import edu.uconn.cpubuilder.core.components.Constant
+import edu.uconn.cpubuilder.board.Shapes
+import edu.uconn.cpubuilder.core.components.PartType
 import edu.uconn.cpubuilder.ui.PartDrag
 import edu.uconn.cpubuilder.ui.WorkbenchUi
 import edu.uconn.cpubuilder.ui.theme.BoardFont
@@ -32,26 +32,23 @@ import kotlin.math.min
 
 val PART_ROW_HEIGHT = 44.dp
 
-fun partLabel(type: String): String {
-    val component = Catalog.create(type) ?: return type
-    return when {
-        component is Constant -> "Constant ${component.value}"
-        type == "AndGate" -> "AND"
-        else -> Shapes.of(component).label.ifEmpty { type }
-    }
-}
-
 @Composable
-fun PartsList(ui: WorkbenchUi, onDrop: (type: String, windowPos: Offset) -> Unit, modifier: Modifier = Modifier) {
+fun PartsList(
+    parts: List<PartType>,
+    ui: WorkbenchUi,
+    onDrop: (type: String, windowPos: Offset) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier.background(Palette.panelBackground)) {
-        for (part in Catalog.parts) PartRow(part.type, ui, onDrop)
+        for (part in parts) PartRow(part, ui, onDrop)
     }
 }
 
 @Composable
-private fun PartRow(type: String, ui: WorkbenchUi, onDrop: (String, Offset) -> Unit) {
+private fun PartRow(part: PartType, ui: WorkbenchUi, onDrop: (String, Offset) -> Unit) {
     val rowOrigin = remember { floatArrayOf(0f, 0f) }
-    val shape = remember(type) { Shapes.of(Catalog.create(type)!!) }
+    val type = part.type
+    val shape = remember(type) { Shapes.of(part.create()) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -97,6 +94,6 @@ private fun PartRow(type: String, ui: WorkbenchUi, onDrop: (String, Offset) -> U
             val y = (size.height - shape.height * c) / 2
             drawOutline(shape, x, y, c, Palette.blockFill, Palette.blockStroke, 1.5f)
         }
-        Text(partLabel(type), color = Palette.text, fontFamily = BoardFont, fontSize = 13.sp)
+        Text(shape.name, color = Palette.text, fontFamily = BoardFont, fontSize = 13.sp)
     }
 }

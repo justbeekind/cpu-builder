@@ -5,8 +5,8 @@ import edu.uconn.cpubuilder.core.asm.assemble
 import edu.uconn.cpubuilder.core.circuit.CircuitError
 import edu.uconn.cpubuilder.core.cpu.ReferenceCpu
 import edu.uconn.cpubuilder.core.machine.MachineView
-import edu.uconn.cpubuilder.ui.board.Cell
-import edu.uconn.cpubuilder.ui.board.lectureDatapathEvents
+import edu.uconn.cpubuilder.board.Cell
+import edu.uconn.cpubuilder.board.lectureDatapathLayout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,7 +25,7 @@ class RunStateHolderTest {
     private val program = (assemble(SANDBOX_PROGRAM) as AssemblyResult.Success).program
     private val reference = ReferenceCpu.run(program, SANDBOX_START).states
 
-    private fun loadLecture() = board.send(BoardEvent.Load(lectureDatapathEvents()))
+    private fun loadLecture() = board.send(BoardEvent.Load(lectureDatapathLayout()))
 
     private fun step(times: Int = 1) = repeat(times) { run.send(RunEvent.Step) }
 
@@ -137,8 +137,8 @@ class RunStateHolderTest {
     @Test
     fun `values are the settled outputs of the current cycle`() {
         loadLecture()
-        assertNotNull(state.values[PortRef("pc1", "Out")])
-        assertEquals(0, state.values[PortRef("pc1", "Out")])
+        assertNotNull(state.values[PortRef("pc", "Out")])
+        assertEquals(0, state.values[PortRef("pc", "Out")])
     }
 
     @Test

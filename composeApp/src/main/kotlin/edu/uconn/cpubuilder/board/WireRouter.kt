@@ -1,4 +1,4 @@
-package edu.uconn.cpubuilder.ui.board
+package edu.uconn.cpubuilder.board
 
 import java.util.PriorityQueue
 import kotlin.math.abs

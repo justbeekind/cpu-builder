@@ -1,24 +1,29 @@
-package edu.uconn.cpubuilder.ui.board
+package edu.uconn.cpubuilder.board
 
-import edu.uconn.cpubuilder.state.BoardStateHolder
 import kotlin.math.sign
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class LectureLayoutTest {
-    private val state = BoardStateHolder().apply { lectureDatapathEvents().forEach(::send) }.state.value
+    private val layout = lectureDatapathLayout()
+    private val placements = layout.placements.associateBy { it.id }
 
     @Test
     fun everyBlockPlacedAndWired() {
-        assertEquals(15, state.placements.size)
-        assertEquals(33, state.wires.size)
+        assertEquals(15, layout.placements.size)
+        assertEquals(33, layout.wires.size)
+    }
+
+    @Test
+    fun layoutValidates() {
+        assertTrue(validate(layout))
     }
 
     @Test
     fun noWirePassesThroughABlockExceptAtItsOwnPorts() {
-        val obstacles = obstacles(state)
-        for ((wire, path) in wirePaths(state)) {
+        val obstacles = obstacles(layout.placements)
+        for ((wire, path) in wirePaths(placements, layout.wires)) {
             val ends = setOf(path.first(), path.last())
             for ((a, b) in path.zipWithNext()) {
                 val dx = (b.x - a.x).sign
@@ -36,7 +41,7 @@ class LectureLayoutTest {
     @Test
     fun layoutFitsTheBoardAtZoomOne() {
         val boardCells = 1210 / 16 to 620 / 16
-        val boxes = obstacles(state)
+        val boxes = obstacles(layout.placements)
         assertTrue(boxes.maxOf { it.right } < boardCells.first)
         assertTrue(boxes.maxOf { it.bottom } < boardCells.second)
         assertTrue(boxes.minOf { it.left } >= 0 && boxes.minOf { it.top } >= 0)
@@ -44,7 +49,7 @@ class LectureLayoutTest {
 
     @Test
     fun blocksKeepTwoCellsApart() {
-        val boxes = obstacles(state)
+        val boxes = obstacles(layout.placements)
         for ((i, a) in boxes.withIndex()) {
             for (b in boxes.drop(i + 1)) {
                 val apart = a.right + BLOCK_GAP <= b.left || b.right + BLOCK_GAP <= a.left ||

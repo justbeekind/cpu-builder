@@ -1,9 +1,11 @@
 package edu.uconn.cpubuilder.state
 
+import edu.uconn.cpubuilder.board.Placement
+import edu.uconn.cpubuilder.board.Shapes
+import edu.uconn.cpubuilder.board.footprintFits
+import edu.uconn.cpubuilder.board.validate
 import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.core.components.Catalog
-import edu.uconn.cpubuilder.ui.board.Shapes
-import edu.uconn.cpubuilder.ui.board.footprintFits
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -52,7 +54,7 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
         when (event) {
             is BoardEvent.PlaceComponent -> {
                 val component = Catalog.create(event.type) ?: return
-                if (!footprintFits(current, component, event.origin)) return
+                if (!footprintFits(current.placements.values, component, event.origin)) return
                 val id = newId(event.type)
                 commit(
                     current.copy(
@@ -66,7 +68,7 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
             is BoardEvent.MoveComponent -> {
                 val placement = current.placements[event.id] ?: return
                 if (placement.origin == event.origin) return
-                if (!footprintFits(current, placement.component, event.origin, ignoreId = event.id)) return
+                if (!footprintFits(current.placements.values, placement.component, event.origin, ignoreId = event.id)) return
                 commit(
                     current.copy(
                         placements = current.placements + (event.id to placement.copy(origin = event.origin)),
@@ -83,13 +85,12 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
                     is Selection.Connection -> selected.takeIf { it.wire !in removedWires }
                     null -> null
                 }
-                val shape = Shapes.of(placement.component)
                 commit(
                     current.copy(
                         placements = current.placements - event.id,
                         wires = current.wires - removedWires.toSet(),
                         selection = selection,
-                        notice = "${shape.label.ifEmpty { placement.component.type }} removed",
+                        notice = "${Shapes.of(placement.component).name} removed",
                     ),
                 )
             }
@@ -123,9 +124,14 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
             }
 
             is BoardEvent.Load -> {
-                val built = BoardStateHolder().apply { event.events.forEach(::send) }.state.value
+                if (!validate(event.layout)) return
                 commit(
-                    current.copy(placements = built.placements, wires = built.wires, selection = null, notice = null),
+                    current.copy(
+                        placements = event.layout.placements.associateBy { it.id },
+                        wires = event.layout.wires,
+                        selection = null,
+                        notice = null,
+                    ),
                 )
             }
 

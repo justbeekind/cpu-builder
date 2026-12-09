@@ -1,7 +1,11 @@
 package edu.uconn.cpubuilder.ui
 
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -14,9 +18,9 @@ import edu.uconn.cpubuilder.core.components.Catalog
 import edu.uconn.cpubuilder.state.BoardEvent
 import edu.uconn.cpubuilder.state.BoardStateHolder
 import edu.uconn.cpubuilder.state.Selection
-import edu.uconn.cpubuilder.ui.board.Cell
-import edu.uconn.cpubuilder.ui.board.lectureDatapathEvents
-import edu.uconn.cpubuilder.ui.board.wirePath
+import edu.uconn.cpubuilder.board.Cell
+import edu.uconn.cpubuilder.board.lectureDatapathLayout
+import edu.uconn.cpubuilder.board.wirePath
 import java.io.File
 import kotlin.math.abs
 import kotlin.test.AfterTest
@@ -104,7 +108,7 @@ class WorkbenchTest {
 
     @Test
     fun `lecture datapath`() {
-        lectureDatapathEvents().forEach(holder::send)
+        holder.send(BoardEvent.Load(lectureDatapathLayout()))
         ui.pan = Offset(10f, 10f)
         assertEquals(15, holder.state.value.placements.size)
         assertEquals(33, holder.state.value.wires.size)
@@ -193,7 +197,7 @@ class WorkbenchTest {
     fun `right click deletes wire`() {
         connectedPair()
         val wire = holder.state.value.wires.single()
-        val (a, b) = wirePath(holder.state.value, wire).zipWithNext().maxBy { (p, q) -> abs(q.x - p.x) + abs(q.y - p.y) }
+        val (a, b) = wirePath(holder.state.value.placements, wire).zipWithNext().maxBy { (p, q) -> abs(q.x - p.x) + abs(q.y - p.y) }
         click(boardPx((a.x + b.x) / 2f, (a.y + b.y) / 2f), secondary = true)
         assertTrue(holder.state.value.wires.isEmpty())
         assertEquals(2, holder.state.value.placements.size)
@@ -206,7 +210,7 @@ class WorkbenchTest {
         assertEquals(Selection.Block("alu1"), holder.state.value.selection)
         screenshot("click-selects")
         val wire = holder.state.value.wires.single()
-        val (a, b) = wirePath(holder.state.value, wire).zipWithNext().maxBy { (p, q) -> abs(q.x - p.x) + abs(q.y - p.y) }
+        val (a, b) = wirePath(holder.state.value.placements, wire).zipWithNext().maxBy { (p, q) -> abs(q.x - p.x) + abs(q.y - p.y) }
         click(boardPx((a.x + b.x) / 2f, (a.y + b.y) / 2f))
         assertEquals(Selection.Connection(wire), holder.state.value.selection)
         click(boardPx(50f, 30f))
@@ -218,8 +222,60 @@ class WorkbenchTest {
         place("Alu", 10, 10)
         click(boardPx(13f, 14f), secondary = true)
         assertTrue(holder.state.value.placements.isEmpty())
-        click(Offset(WorkbenchLayout.UNDO_CENTER_X.toFloat(), 24f))
+        click(Offset(WorkbenchLayout.leftButtonCenterX("Undo"), 24f))
         assertEquals(setOf("alu1"), holder.state.value.placements.keys)
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    private fun ctrlZ() = KeyEvent(Key.Z, KeyEventType.KeyDown, isCtrlPressed = true)
+
+    @Test
+    fun `right press during a drag cancels it and deletes nothing`() {
+        place("Alu", 10, 10)
+        dragSteps(boardPx(13f, 14f), boardPx(18f, 16f))
+        assertTrue(ui.gesture is Gesture.MoveBlock)
+        press(boardPx(13f, 14f), secondary = true)
+        assertEquals(setOf("alu1"), holder.state.value.placements.keys)
+        assertEquals(Gesture.Idle, ui.gesture)
+        release(boardPx(13f, 14f), secondary = true)
+        assertEquals(Cell(10, 10), holder.state.value.placements.getValue("alu1").origin)
+    }
+
+    @Test
+    fun `undo while dragging a just placed block removes it and survives the next frame`() {
+        place("Alu", 10, 10)
+        dragSteps(boardPx(13f, 14f), boardPx(18f, 16f))
+        assertTrue(handleShortcut(ctrlZ(), holder, ui))
+        assertTrue(holder.state.value.placements.isEmpty())
+        assertEquals(Gesture.Idle, ui.gesture)
+        frame()
+        moveTo(boardPx(20f, 18f))
+        release(boardPx(20f, 18f))
+        assertTrue(holder.state.value.placements.isEmpty())
+    }
+
+    @Test
+    fun `removing the source block mid wire drag cancels the drag`() {
+        place("RegisterFile", 5, 5)
+        place("Alu", 25, 5)
+        dragSteps(boardPx(13f, 7f), boardPx(20f, 9f))
+        assertTrue(ui.gesture is Gesture.Wiring)
+        holder.send(BoardEvent.RemoveComponent("registerFile1"))
+        frame()
+        assertEquals(Gesture.Idle, ui.gesture)
+        moveTo(boardPx(25f, 7f))
+        release(boardPx(25f, 7f))
+        assertTrue(holder.state.value.wires.isEmpty())
+        assertEquals(setOf("alu1"), holder.state.value.placements.keys)
+    }
+
+    @Test
+    fun `a gesture whose block vanished is not drawn even before it is cancelled`() {
+        place("Alu", 10, 10)
+        dragSteps(boardPx(13f, 14f), boardPx(18f, 16f))
+        holder.send(BoardEvent.RemoveComponent("alu1"))
+        assertEquals(Gesture.Idle, ui.live(holder.state.value))
+        frame()
     }
 
     @Test

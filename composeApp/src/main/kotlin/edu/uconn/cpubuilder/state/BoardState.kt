@@ -1,12 +1,11 @@
 package edu.uconn.cpubuilder.state
 
+import edu.uconn.cpubuilder.board.BoardLayout
+import edu.uconn.cpubuilder.board.Cell
+import edu.uconn.cpubuilder.board.Placement
 import edu.uconn.cpubuilder.core.circuit.Circuit
-import edu.uconn.cpubuilder.core.circuit.Component
 import edu.uconn.cpubuilder.core.circuit.PortRef
 import edu.uconn.cpubuilder.core.circuit.Wire
-import edu.uconn.cpubuilder.ui.board.Cell
-
-data class Placement(val id: String, val component: Component<*>, val origin: Cell)
 
 sealed interface Selection {
     data class Block(val id: String) : Selection
@@ -32,7 +31,7 @@ sealed interface BoardEvent {
     data class RemoveWire(val wire: Wire) : BoardEvent
     data class Select(val selection: Selection?) : BoardEvent
     data object Clear : BoardEvent
-    data class Load(val events: List<BoardEvent>) : BoardEvent
+    data class Load(val layout: BoardLayout) : BoardEvent
     data object DismissNotice : BoardEvent
     data object Undo : BoardEvent
     data object Redo : BoardEvent

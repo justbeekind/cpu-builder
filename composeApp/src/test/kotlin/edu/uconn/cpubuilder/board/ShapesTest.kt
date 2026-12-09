@@ -1,4 +1,4 @@
-package edu.uconn.cpubuilder.ui.board
+package edu.uconn.cpubuilder.board
 
 import edu.uconn.cpubuilder.core.circuit.Combinational
 import edu.uconn.cpubuilder.core.circuit.Port
@@ -66,8 +66,45 @@ class ShapesTest {
         assertEquals(8, shape.width)
         assertEquals(6, shape.height)
         assertEquals("Fake", shape.label)
-        assertEquals(PortAnchor("a", 0, 1, Side.LEFT), shape.anchor("a"))
-        assertEquals(PortAnchor("c", 0, 5, Side.LEFT), shape.anchor("c"))
-        assertEquals(PortAnchor("x", 8, 1, Side.RIGHT), shape.anchor("x"))
+        assertEquals("Fake", shape.name)
+        assertEquals(PortAnchor("a", 0, 1, Side.LEFT, labelInside = true), shape.anchor("a"))
+        assertEquals(PortAnchor("c", 0, 5, Side.LEFT, labelInside = true), shape.anchor("c"))
+        assertEquals(PortAnchor("x", 8, 1, Side.RIGHT, labelInside = true), shape.anchor("x"))
+    }
+
+    @Test
+    fun everyPartHasANameAndTheKnownOnesMatch() {
+        val names = Catalog.parts.associate { it.type to Shapes.of(it.create()).name }
+        assertTrue(names.values.all { it.isNotEmpty() })
+        assertEquals(
+            mapOf(
+                "Pc" to "PC", "Adder" to "Add", "Constant" to "Constant 4", "Mux" to "Mux", "AndGate" to "AND",
+                "RegisterFile" to "Registers", "Alu" to "ALU", "AluControl" to "ALU control",
+                "MainControl" to "Control", "ImmGen" to "Imm Gen", "InstructionMemory" to "Instruction memory",
+                "DataMemory" to "Data memory",
+            ),
+            names,
+        )
+        assertEquals("Constant 12", Shapes.of(Constant(12)).name)
+        assertEquals("AND", Shapes.of(Catalog.create("AndGate")!!).label)
+    }
+
+    @Test
+    fun portLabelsInsideFollowTheDrawingRule() {
+        fun inside(type: String) = Shapes.of(Catalog.create(type)!!).anchors.filter { it.labelInside }.map { it.port }.toSet()
+        assertEquals(emptySet(), inside("Pc"))
+        assertEquals(emptySet(), inside("Constant"))
+        assertEquals(emptySet(), inside("Adder"))
+        assertEquals(setOf("0", "1"), inside("Mux"))
+        assertEquals(setOf("A", "B", "Zero", "ALU result"), inside("Alu"))
+        assertEquals(
+            setOf("Branch", "MemRead", "MemtoReg", "ALUOp", "MemWrite", "ALUSrc", "RegWrite"),
+            inside("MainControl"),
+        )
+        assertEquals(
+            setOf("Read register 1", "Read register 2", "Write register", "Write data", "Read data 1", "Read data 2"),
+            inside("RegisterFile"),
+        )
+        assertEquals(setOf("Address", "Write data", "Read data"), inside("DataMemory"))
     }
 }

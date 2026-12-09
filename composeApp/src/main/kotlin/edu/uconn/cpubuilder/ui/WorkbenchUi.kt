@@ -7,7 +7,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import edu.uconn.cpubuilder.core.circuit.PortRef
 import edu.uconn.cpubuilder.core.circuit.Wire
-import edu.uconn.cpubuilder.ui.board.Cell
+import edu.uconn.cpubuilder.board.Cell
+import edu.uconn.cpubuilder.state.BoardEvent
+import edu.uconn.cpubuilder.state.BoardState
+import edu.uconn.cpubuilder.state.BoardStateHolder
 import edu.uconn.cpubuilder.ui.board.ViewTransform
 
 /** A part being dragged out of the parts list; [pos] is in window pixels. */
@@ -42,5 +45,33 @@ class WorkbenchUi {
     fun cancel() {
         gesture = Gesture.Idle
         partDrag = null
+    }
+
+    /** [gesture] if everything it refers to is still on [state]'s board, otherwise Idle. */
+    fun live(state: BoardState): Gesture {
+        val g = gesture
+        val valid = when (g) {
+            Gesture.Idle, is Gesture.PressEmpty, is Gesture.Pan -> true
+            is Gesture.PressBlock -> g.id in state.placements
+            is Gesture.MoveBlock -> g.id in state.placements
+            is Gesture.PressWire -> g.wire in state.wires
+            is Gesture.Wiring -> state.placements[g.from.component]?.component?.outputs?.any { it.name == g.from.port } == true
+        }
+        return if (valid) g else Gesture.Idle
+    }
+
+    /** Drops [gesture] if the board no longer has what it refers to. */
+    fun reconcile(state: BoardState) {
+        if (live(state) == Gesture.Idle) gesture = Gesture.Idle
+    }
+
+    fun undo(holder: BoardStateHolder) {
+        cancel()
+        holder.send(BoardEvent.Undo)
+    }
+
+    fun redo(holder: BoardStateHolder) {
+        cancel()
+        holder.send(BoardEvent.Redo)
     }
 }

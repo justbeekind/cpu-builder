@@ -13,8 +13,8 @@ import edu.uconn.cpubuilder.state.BoardEvent
 import edu.uconn.cpubuilder.state.BoardStateHolder
 import edu.uconn.cpubuilder.state.RunEvent
 import edu.uconn.cpubuilder.state.RunStateHolder
-import edu.uconn.cpubuilder.ui.board.Cell
-import edu.uconn.cpubuilder.ui.board.lectureDatapathEvents
+import edu.uconn.cpubuilder.board.Cell
+import edu.uconn.cpubuilder.board.lectureDatapathLayout
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -66,14 +66,14 @@ class RunWorkbenchTest {
         }
     }
 
-    private fun fromRight(distance: Int) = Offset((WINDOW_WIDTH - distance).toFloat(), BAR_Y)
+    private fun fromRight(label: String) = Offset(WINDOW_WIDTH - WorkbenchLayout.rightButtonCenterFromRight(label), BAR_Y)
 
-    private val loadButton get() = fromRight(WorkbenchLayout.LOAD_FROM_RIGHT)
-    private val clearButton get() = fromRight(WorkbenchLayout.CLEAR_FROM_RIGHT)
-    private val stepButton get() = fromRight(WorkbenchLayout.STEP_FROM_RIGHT)
-    private val stepBackButton get() = fromRight(WorkbenchLayout.STEP_BACK_FROM_RIGHT)
-    private val resetButton get() = fromRight(WorkbenchLayout.RESET_FROM_RIGHT)
-    private val undoButton = Offset(WorkbenchLayout.UNDO_CENTER_X.toFloat(), BAR_Y)
+    private val loadButton get() = fromRight("Load lecture datapath")
+    private val clearButton get() = fromRight("Clear board")
+    private val stepButton get() = fromRight("Step")
+    private val stepBackButton get() = fromRight("Step back")
+    private val resetButton get() = fromRight("Reset")
+    private val undoButton = Offset(WorkbenchLayout.leftButtonCenterX("Undo"), BAR_Y)
     private val registersTab = Offset(
         WorkbenchLayout.DOCK_REGISTERS_TAB_CENTER_X.toFloat(),
         WINDOW_HEIGHT - 230f + 16f,

@@ -2,6 +2,14 @@ package edu.uconn.cpubuilder.ui.board
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import edu.uconn.cpubuilder.board.Cell
+import edu.uconn.cpubuilder.board.Side
+import edu.uconn.cpubuilder.board.Shapes
+import edu.uconn.cpubuilder.board.blockAt
+import edu.uconn.cpubuilder.board.portAt
+import edu.uconn.cpubuilder.board.portCell
+import edu.uconn.cpubuilder.board.portSide
+import edu.uconn.cpubuilder.board.wireAt
 import edu.uconn.cpubuilder.core.circuit.PortRef
 import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.core.components.Catalog
@@ -25,7 +33,7 @@ fun wireTarget(state: BoardState, from: PortRef, pointer: Offset): WireTarget {
     val source = state.placements.getValue(from.component)
     val width = source.component.outputs.first { it.name == from.port }.width
     val free = WireTarget(Cell(snap(pointer.x), snap(pointer.y)), opposite(portSide(source, from.port)), null, null)
-    val hit = portAt(state, pointer.x, pointer.y)?.takeIf { !it.isOutput } ?: return free
+    val hit = portAt(state.placements.values, pointer.x, pointer.y)?.takeIf { !it.isOutput } ?: return free
     val target = state.placements.getValue(hit.ref.component)
     val cell = portCell(target, hit.ref.port)
     return if (target.component.inputs.first { it.name == hit.ref.port }.width == width) {
@@ -58,8 +66,12 @@ class BoardGestures(
 
     fun down(pos: Offset, secondary: Boolean) {
         val cell = view.toCell(pos)
-        val port = portAt(state, cell.x, cell.y)
-        val block = port?.ref?.component ?: blockAt(state, cell.x, cell.y)
+        if (secondary && ui.live(state) != Gesture.Idle) {
+            ui.gesture = Gesture.Idle
+            return
+        }
+        val port = portAt(state.placements.values, cell.x, cell.y)
+        val block = port?.ref?.component ?: blockAt(state.placements.values, cell.x, cell.y)
         val wire = if (block == null) wireAt(paths(), cell.x, cell.y) else null
         if (secondary) {
             when {
@@ -78,7 +90,7 @@ class BoardGestures(
 
     fun move(pos: Offset) {
         val cell = view.toCell(pos)
-        ui.gesture = when (val g = ui.gesture) {
+        ui.gesture = when (val g = ui.live(state)) {
             Gesture.Idle -> g
             is Gesture.PressBlock ->
                 if ((pos - g.startPx).getDistance() > DRAG_SLOP) moveBlock(g.id, g.startCell, g.startOrigin, cell) else g
@@ -92,7 +104,7 @@ class BoardGestures(
     }
 
     fun up(pos: Offset) {
-        when (val g = ui.gesture) {
+        when (val g = ui.live(state)) {
             is Gesture.PressBlock -> holder.send(BoardEvent.Select(Selection.Block(g.id)))
             is Gesture.MoveBlock -> {
                 holder.send(BoardEvent.Select(Selection.Block(g.id)))

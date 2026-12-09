@@ -1,0 +1,125 @@
+package edu.uconn.cpubuilder.board
+
+import edu.uconn.cpubuilder.core.circuit.Component
+import edu.uconn.cpubuilder.core.components.Constant
+
+data class Cell(val x: Int, val y: Int)
+
+enum class Outline { RECT, PILL, OVAL, TRAPEZOID, GATE }
+
+enum class Side { LEFT, RIGHT, TOP, BOTTOM }
+
+/**
+ * [dx],[dy] are cells from the block's top-left corner; the port sits on the bounding box edge named by [side].
+ * [labelInside] puts the port's name inside the block; otherwise only TOP and BOTTOM ports are named, outside.
+ */
+data class PortAnchor(val port: String, val dx: Int, val dy: Int, val side: Side, val labelInside: Boolean = false)
+
+data class BlockShape(
+    val width: Int,
+    val height: Int,
+    val outline: Outline,
+    val name: String,
+    val label: String,
+    val anchors: List<PortAnchor>,
+) {
+    fun anchor(port: String): PortAnchor = anchors.first { it.port == port }
+}
+
+private fun left(port: String, dy: Int, inside: Boolean = false) = PortAnchor(port, 0, dy, Side.LEFT, inside)
+
+private fun right(port: String, dx: Int, dy: Int, inside: Boolean = false) = PortAnchor(port, dx, dy, Side.RIGHT, inside)
+
+private fun rights(width: Int, vararg ports: String, startDy: Int = 1, inside: Boolean = false) =
+    ports.mapIndexed { i, port -> right(port, width, startDy + 2 * i, inside) }
+
+private val table: Map<String, BlockShape> = mapOf(
+    "Pc" to BlockShape(3, 6, Outline.RECT, "PC", "PC", listOf(left("In", 3), right("Out", 3, 3))),
+    "Adder" to BlockShape(
+        4, 6, Outline.TRAPEZOID, "Add", "Add",
+        listOf(left("A", 1), left("B", 5), right("Sum", 4, 3)),
+    ),
+    "Constant" to BlockShape(2, 2, Outline.RECT, "Constant", "", listOf(right("Out", 2, 1))),
+    "Mux" to BlockShape(
+        2, 6, Outline.PILL, "Mux", "Mux",
+        listOf(left("0", 1, inside = true), left("1", 5, inside = true), right("Out", 2, 3), PortAnchor("Select", 1, 0, Side.TOP)),
+    ),
+    "AndGate" to BlockShape(
+        4, 4, Outline.GATE, "AND", "AND",
+        listOf(left("A", 1), left("B", 3), right("Out", 4, 2)),
+    ),
+    "RegisterFile" to BlockShape(
+        8, 10, Outline.RECT, "Registers", "Registers",
+        listOf(
+            left("Read register 1", 1, inside = true),
+            left("Read register 2", 3, inside = true),
+            left("Write register", 5, inside = true),
+            left("Write data", 7, inside = true),
+            right("Read data 1", 8, 2, inside = true),
+            right("Read data 2", 8, 6, inside = true),
+            PortAnchor("RegWrite", 4, 0, Side.TOP),
+        ),
+    ),
+    "Alu" to BlockShape(
+        6, 9, Outline.TRAPEZOID, "ALU", "ALU",
+        listOf(
+            left("A", 2, inside = true),
+            left("B", 7, inside = true),
+            right("Zero", 6, 3, inside = true),
+            right("ALU result", 6, 5, inside = true),
+            PortAnchor("ALU operation", 3, 9, Side.BOTTOM),
+        ),
+    ),
+    "AluControl" to BlockShape(
+        5, 4, Outline.OVAL, "ALU control", "ALU control",
+        listOf(left("ALUOp", 1), left("Instruction[30,14-12]", 3), right("ALU operation", 5, 2)),
+    ),
+    "MainControl" to BlockShape(
+        5, 14, Outline.OVAL, "Control", "Control",
+        listOf(left("Instruction[6-0]", 7)) +
+            rights(5, "Branch", "MemRead", "MemtoReg", "ALUOp", "MemWrite", "ALUSrc", "RegWrite", inside = true),
+    ),
+    "ImmGen" to BlockShape(
+        4, 4, Outline.OVAL, "Imm Gen", "Imm Gen",
+        listOf(left("Instruction[31-0]", 2), right("Imm", 4, 2)),
+    ),
+    "InstructionMemory" to BlockShape(
+        8, 12, Outline.RECT, "Instruction memory", "Instruction memory",
+        listOf(left("Read address", 2, inside = true)) + rights(
+            8,
+            "Instruction[6-0]",
+            "Instruction[19-15]",
+            "Instruction[24-20]",
+            "Instruction[11-7]",
+            "Instruction[31-0]",
+            "Instruction[30,14-12]",
+            inside = true,
+        ),
+    ),
+    "DataMemory" to BlockShape(
+        8, 10, Outline.RECT, "Data memory", "Data memory",
+        listOf(
+            left("Address", 2, inside = true),
+            left("Write data", 7, inside = true),
+            right("Read data", 8, 3, inside = true),
+            PortAnchor("MemWrite", 4, 0, Side.TOP),
+            PortAnchor("MemRead", 4, 10, Side.BOTTOM),
+        ),
+    ),
+)
+
+object Shapes {
+    fun of(component: Component<*>): BlockShape {
+        if (component is Constant) {
+            return table.getValue("Constant").copy(name = "Constant ${component.value}", label = component.value.toString())
+        }
+        return table[component.type] ?: fallback(component)
+    }
+
+    private fun fallback(component: Component<*>): BlockShape {
+        val inputs = component.inputs.mapIndexed { i, port -> left(port.name, 1 + 2 * i, inside = true) }
+        val outputs = component.outputs.mapIndexed { i, port -> right(port.name, 8, 1 + 2 * i, inside = true) }
+        val rows = maxOf(component.inputs.size, component.outputs.size, 1)
+        return BlockShape(8, 2 * rows, Outline.RECT, component.type, component.type, inputs + outputs)
+    }
+}
