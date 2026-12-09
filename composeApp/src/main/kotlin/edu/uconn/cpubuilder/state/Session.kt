@@ -18,7 +18,16 @@ data class SessionState(
     val hintsShown: Int,
     val completed: Boolean,
     val best: Score?,
+    /** The control table being filled in, in a TABLE level. */
+    val table: ControlTable? = null,
+    /** What the player typed for each task of an ENCODE level. */
+    val answers: List<String> = emptyList(),
+    /** Per task: true correct, false wrong, null not checked since the last edit. */
+    val answerMarks: List<Boolean?> = emptyList(),
 )
+
+/** Every task of an ENCODE level is answered correctly. */
+val SessionState.encodeSolved get() = answerMarks.isNotEmpty() && answerMarks.all { it == true }
 
 sealed interface SessionEvent {
     data object StartWork : SessionEvent
@@ -26,6 +35,11 @@ sealed interface SessionEvent {
     data class SelectTest(val index: Int) : SessionEvent
     data object RunTests : SessionEvent
     data object ShowHint : SessionEvent
+
+    /** Advances one cell of the control table. */
+    data class CycleCell(val row: Int, val column: Int) : SessionEvent
+    data class EditAnswer(val index: Int, val text: String) : SessionEvent
+    data class CheckAnswer(val index: Int) : SessionEvent
 
     /** Save and stop running. */
     data object Leave : SessionEvent

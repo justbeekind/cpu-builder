@@ -1,5 +1,6 @@
 package edu.uconn.cpubuilder.state
 
+import edu.uconn.cpubuilder.board.BoardLayout
 import edu.uconn.cpubuilder.board.Placement
 import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.core.components.DataMemory
@@ -15,6 +16,7 @@ import edu.uconn.cpubuilder.game.level.startState
 import edu.uconn.cpubuilder.game.progress.LevelProgress
 import edu.uconn.cpubuilder.game.progress.SaveFile
 import edu.uconn.cpubuilder.game.progress.SaveStore
+import edu.uconn.cpubuilder.game.progress.complete
 import edu.uconn.cpubuilder.game.progress.record
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +47,7 @@ class SessionHolder(
     private var verdictKey: EditKey? = null
     private var ownChange = false
 
+    private val tableBlock = level?.table?.block
     private val progress = level?.let { saves.load().levels[it.id] }
 
     private val mutableState = MutableStateFlow(
@@ -57,21 +60,42 @@ class SessionHolder(
             hintsShown = 0,
             completed = progress?.completed == true,
             best = progress?.best,
+            answers = level?.encode.orEmpty().map { "" },
+            answerMarks = level?.encode.orEmpty().map { null },
         ),
     )
     val state: StateFlow<SessionState> = mutableState
 
     init {
         if (level != null) {
-            val layout = progress?.board?.toBoardLayout(level) ?: level.toBoardLayout()
+            val layout = (progress?.board?.toBoardLayout(level) ?: level.toBoardLayout()).withTable(level, progress?.table)
             board.send(BoardEvent.Open(layout, level.paletteCounts()))
             if (level.kind == LevelKind.PROGRAM) {
                 run.send(RunEvent.LoadProgram(progress?.program ?: level.program!!.starter))
             }
             loadTest(0)
-            scope.launch { board.state.collect { clearIfEdited() } }
+            scope.launch { board.state.collect { syncTable(); clearIfEdited() } }
             scope.launch { run.state.collect { clearIfEdited() } }
         }
+    }
+
+    /** [layout] with the level's control block holding the blanked table, or the saved one if it still fits. */
+    private fun BoardLayout.withTable(level: Level, saved: List<String>?): BoardLayout {
+        val task = level.table ?: return this
+        val block = placements.first { it.id == task.block }
+        val table = checkNotNull(openTable(block.component, task.blank, saved)) { "`${task.block}` is not a control block." }
+        mutableState.update { it.copy(table = table) }
+        return copy(placements = placements.map { if (it === block) it.copy(component = table.component) else it })
+    }
+
+    private fun currentTable(): ControlTable? {
+        val component = board.state.value.placements[tableBlock ?: return null]?.component ?: return null
+        return mutableState.value.table?.withComponent(component)
+    }
+
+    private fun syncTable() {
+        val table = currentTable() ?: return
+        mutableState.update { it.copy(table = table) }
     }
 
     private fun editKey() = EditKey(board.state.value.placements, board.state.value.wires, run.state.value.source)
@@ -101,6 +125,18 @@ class SessionHolder(
                 loadTest(event.index)
                 mutableState.update { it.copy(selectedTest = event.index) }
             }
+            is SessionEvent.CycleCell -> {
+                val block = tableBlock ?: return
+                val table = currentTable() ?: return
+                board.send(BoardEvent.ReplaceComponent(block, table.cycle(event.row, event.column).component))
+            }
+            is SessionEvent.EditAnswer -> {
+                if (event.index !in mutableState.value.answers.indices) return
+                mutableState.update {
+                    it.copy(answers = it.answers.with(event.index, event.text), answerMarks = it.answerMarks.with(event.index, null))
+                }
+            }
+            is SessionEvent.CheckAnswer -> checkAnswer(event.index)
             SessionEvent.RunTests -> runTests()
             SessionEvent.ShowHint -> mutableState.update {
                 it.copy(hintsShown = minOf(it.hintsShown + 1, level?.hints?.size ?: 0))
@@ -114,6 +150,17 @@ class SessionHolder(
 
     /** Suspends until every save started so far has been written. */
     suspend fun awaitSaved() = jobs.toList().joinAll()
+
+    private fun checkAnswer(index: Int) {
+        val level = level ?: return
+        val task = level.encode.getOrNull(index) ?: return
+        val correct = TestBench.check(task, mutableState.value.answers[index])
+        mutableState.update { it.copy(answerMarks = it.answerMarks.with(index, correct)) }
+        if (mutableState.value.encodeSolved) {
+            mutableState.update { it.copy(completed = true) }
+            jobs += scope.launch { write(null, completed = true) }
+        }
+    }
 
     private fun runTests() {
         val level = level ?: return
@@ -158,15 +205,17 @@ class SessionHolder(
         return ids.map { it.id }.toSet()
     }
 
-    private suspend fun write(score: Score?): LevelProgress {
+    private suspend fun write(score: Score?, completed: Boolean = false): LevelProgress {
         val level = checkNotNull(level)
         return saveLock.withLock {
             withContext(io) {
                 var file = saves.load()
                 if (score != null) file = file.record(level.id, score)
+                if (completed) file = file.complete(level.id)
                 val progress = (file.levels[level.id] ?: LevelProgress()).copy(
-                    board = board.state.value.toSavedBoard(),
+                    board = board.state.value.toSavedBoard().takeIf { level.kind != LevelKind.ENCODE },
                     program = if (level.kind == LevelKind.PROGRAM) run.state.value.source else null,
+                    table = currentTable()?.saved(),
                 )
                 saves.save(SaveFile(file.levels + (level.id to progress)))
                 progress
@@ -174,3 +223,5 @@ class SessionHolder(
         }
     }
 }
+
+private fun <T> List<T>.with(index: Int, value: T) = mapIndexed { i, old -> if (i == index) value else old }

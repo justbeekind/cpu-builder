@@ -24,11 +24,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import edu.uconn.cpubuilder.state.RunEvent
 import edu.uconn.cpubuilder.state.RunState
+import edu.uconn.cpubuilder.state.TableView
 import edu.uconn.cpubuilder.ui.WorkbenchLayout
 import edu.uconn.cpubuilder.ui.theme.BoardFont
 import edu.uconn.cpubuilder.ui.theme.Palette
 
-private enum class DockTab(val title: String) { PROGRAM("Program"), REGISTERS("Registers") }
+private enum class DockTab(val title: String) { TABLE("Control table"), PROGRAM("Program"), REGISTERS("Registers") }
 
 @Composable
 fun Dock(
@@ -39,18 +40,22 @@ fun Dock(
     editable: Boolean = true,
     /** Says whose program the editor shows, above the editor. */
     programLabel: String? = null,
+    /** A control table to fill in; it gets the first tab. */
+    table: TableView? = null,
+    onCycleCell: (row: Int, column: Int) -> Unit = { _, _ -> },
 ) {
-    var tab by remember { mutableStateOf(DockTab.PROGRAM) }
+    val tabs = DockTab.entries.filter { it != DockTab.TABLE || table != null }
+    var tab by remember { mutableStateOf(tabs.first()) }
     Column(modifier.fillMaxWidth().height(WorkbenchLayout.dockHeight).background(Palette.boardBackground)) {
         Row(
             Modifier.fillMaxWidth().height(WorkbenchLayout.dockTabHeight).background(Palette.panelBackground)
                 .padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            for (entry in DockTab.entries) {
+            for (entry in tabs) {
                 val active = entry == tab
                 Box(
-                    Modifier.width(WorkbenchLayout.dockTabWidth).fillMaxSize().clickable { tab = entry },
+                    Modifier.width(if (entry == DockTab.TABLE) WorkbenchLayout.dockTableTabWidth else WorkbenchLayout.dockTabWidth).fillMaxSize().clickable { tab = entry },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -64,6 +69,7 @@ fun Dock(
         }
         Box(Modifier.fillMaxSize().padding(10.dp)) {
             when (tab) {
+                DockTab.TABLE -> if (table != null) ControlTableTab(table, onCycleCell)
                 DockTab.PROGRAM -> ProgramTab(run, send, editable, programLabel)
                 DockTab.REGISTERS -> RegistersTab(run)
             }

@@ -57,6 +57,8 @@ fun Board(
     modifier: Modifier = Modifier,
     /** Placement ids to ring in the invalid colour. */
     failed: Set<String> = emptySet(),
+    /** Placement ids to tint in the control colour, the block a table level is about. */
+    highlighted: Set<String> = emptySet(),
 ) {
     val paths = remember(state.placements, state.wires) { wirePaths(state.placements, state.wires) }
     val currentPaths by rememberUpdatedState(paths)
@@ -84,7 +86,7 @@ fun Board(
                 }
             },
     ) {
-        Canvas(Modifier.fillMaxSize()) { drawBoard(state, paths, run, ui, unit, measurer, failed) }
+        Canvas(Modifier.fillMaxSize()) { drawBoard(state, paths, run, ui, unit, measurer, failed, highlighted) }
     }
 }
 
@@ -95,6 +97,7 @@ private fun DrawScope.drawBoard(
     unit: Float,
     measurer: TextMeasurer,
     failed: Set<String>,
+    highlighted: Set<String>,
 ) {
     val view = ui.transform(unit)
     drawRect(Palette.boardBackground)
@@ -117,6 +120,7 @@ private fun DrawScope.drawBoard(
     for (placement in state.placements.values) {
         drawBlock(placement, view, selection == Selection.Block(placement.id), measurer)
     }
+    for (id in highlighted) state.placements[id]?.let { drawHighlight(it, view) }
     for (id in failed) state.placements[id]?.let { drawFailureRing(it, view) }
     drawValueChips(state, paths, run, view, measurer)
 

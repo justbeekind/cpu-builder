@@ -112,6 +112,14 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
                 )
             }
 
+            is BoardEvent.ReplaceComponent -> {
+                val placement = current.placements[event.id] ?: return
+                val old = placement.component
+                val new = event.component
+                if (new == old || new.type != old.type || new.inputs != old.inputs || new.outputs != old.outputs) return
+                commit(current.copy(placements = current.placements + (event.id to placement.copy(component = new)), notice = null))
+            }
+
             is BoardEvent.RemoveWire -> {
                 if (event.wire !in current.wires) return
                 val selection = current.selection.takeIf { it != Selection.Connection(event.wire) }

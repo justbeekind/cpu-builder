@@ -74,3 +74,9 @@ fun SaveFile.record(levelId: String, score: Score): SaveFile {
     val best = progress.best?.takeUnless { score.isBetterThan(it) } ?: score
     return SaveFile(levels + (levelId to progress.copy(completed = true, best = best)))
 }
+
+/** Marks [levelId] completed without a score, for levels that have no circuit to run. */
+fun SaveFile.complete(levelId: String): SaveFile {
+    val progress = levels[levelId] ?: LevelProgress()
+    return SaveFile(levels + (levelId to progress.copy(completed = true)))
+}

@@ -46,7 +46,7 @@ object ResultsLayout {
 }
 
 @Composable
-fun Results(score: Score, onNext: () -> Unit, onKeepBuilding: () -> Unit) {
+fun Results(score: Score?, onNext: () -> Unit, onKeepBuilding: () -> Unit) {
     Scrim {
         Column(
             Modifier
@@ -57,10 +57,14 @@ fun Results(score: Score, onNext: () -> Unit, onKeepBuilding: () -> Unit) {
         ) {
             Text("Contract complete", color = Palette.validTarget, fontFamily = BoardFont, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                    Stat(score.cycles.toString(), "cycles")
-                    Stat(String.format(Locale.ROOT, "%.2f", score.cpi), "CPI")
-                    Stat(score.parts.toString(), "parts placed")
+                if (score == null) {
+                    Text("Every answer is correct.", color = Palette.text, fontFamily = BoardFont, fontSize = 16.sp)
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                        Stat(score.cycles.toString(), "cycles")
+                        Stat(String.format(Locale.ROOT, "%.2f", score.cpi), "CPI")
+                        Stat(score.parts.toString(), "parts placed")
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(ResultsLayout.BUTTON_GAP.dp)) {

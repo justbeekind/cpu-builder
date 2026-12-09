@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -51,7 +52,9 @@ import edu.uconn.cpubuilder.state.RunEvent
 import edu.uconn.cpubuilder.state.SessionEvent
 import edu.uconn.cpubuilder.state.SessionHolder
 import edu.uconn.cpubuilder.state.SessionState
+import edu.uconn.cpubuilder.state.encodeSolved
 import edu.uconn.cpubuilder.state.remaining
+import edu.uconn.cpubuilder.ui.levels.EncodePanel
 import edu.uconn.cpubuilder.ui.levels.ContractCard
 import edu.uconn.cpubuilder.ui.levels.ContractPanel
 import edu.uconn.cpubuilder.ui.levels.Results
@@ -124,6 +127,7 @@ object WorkbenchLayout {
     val dockHeight = 230.dp
     val dockTabHeight = 32.dp
     val dockTabWidth = 110.dp
+    val dockTableTabWidth = 140.dp
     const val DOCK_PROGRAM_TAB_CENTER_X = 12 + 55
     const val DOCK_REGISTERS_TAB_CENTER_X = 12 + 110 + 8 + 55
 }
@@ -161,14 +165,17 @@ fun Workbench(
     val parts = levelDef?.palette?.map { entry -> Catalog.parts.first { it.name == entry.part } } ?: Catalog.parts
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(Palette.panelBackground)) {
-            TopBar(state, holder, runState, run, ui, levelDef?.title, onBack = { if (level != null) level.onLeave() else onBack() })
-            Row(Modifier.weight(1f).fillMaxWidth()) {
+            TopBar(state, holder, runState, run, ui, levelDef?.title, levelDef?.kind == LevelKind.ENCODE, onBack = { if (level != null) level.onLeave() else onBack() })
+            if (levelDef?.kind == LevelKind.ENCODE) {
+                EncodePanel(levelDef, session, level.session::send, Modifier.weight(1f).fillMaxWidth())
+            } else Row(Modifier.weight(1f).fillMaxWidth()) {
                 PartsList(parts, ui, ::drop, Modifier.width(WorkbenchLayout.partsWidth).fillMaxHeight(), remaining = state::remaining)
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     Board(
                         holder, state, runState, ui, unit,
                         Modifier.fillMaxSize().onGloballyPositioned { ui.boardBounds = it.boundsInWindow() },
                         failed = session?.failedBlocks.orEmpty(),
+                        highlighted = setOfNotNull(levelDef?.table?.block),
                     )
                     val banner = runState.wiringErrors.firstOrNull()
                     if (banner != null) WiringBanner(banner, Modifier.align(Alignment.TopStart))
@@ -183,12 +190,17 @@ fun Workbench(
                 }
                 if (levelDef != null) ContractPanel(levelDef, session, level.session::send)
             }
-            val testProgram = if (levelDef != null && levelDef.kind == LevelKind.WIRE) {
-                "Test program: ${levelDef.tests.getOrNull(session.selectedTest)?.name}"
-            } else {
-                null
+            if (levelDef?.kind != LevelKind.ENCODE) {
+                val testProgram = if (levelDef != null && (levelDef.kind == LevelKind.WIRE || levelDef.kind == LevelKind.TABLE)) {
+                    "Test program: ${levelDef.tests.getOrNull(session.selectedTest)?.name}"
+                } else {
+                    null
+                }
+                Dock(
+                    runState, run::send, editable = testProgram == null, programLabel = testProgram,
+                    table = session?.table?.view, onCycleCell = { row, column -> level?.session?.send(SessionEvent.CycleCell(row, column)) },
+                )
             }
-            Dock(runState, run::send, editable = testProgram == null, programLabel = testProgram)
         }
         if (levelDef != null) LevelOverlays(levelDef, session, level)
     }
@@ -197,9 +209,12 @@ fun Workbench(
 @Composable
 private fun LevelOverlays(level: Level, session: SessionState, mode: LevelMode) {
     val verdict = session.verdict
-    var dismissed by remember(verdict) { mutableStateOf(false) }
-    if (verdict is Verdict.Pass && !dismissed) {
-        Results(verdict.score, onNext = mode.onNext, onKeepBuilding = { dismissed = true })
+    val solved = if (level.kind == LevelKind.ENCODE) session.encodeSolved else verdict is Verdict.Pass
+    var dismissed by remember(verdict, session.encodeSolved) { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    LaunchedEffect(solved) { if (solved) focus.clearFocus() }
+    if (solved && !dismissed) {
+        Results((verdict as? Verdict.Pass)?.score, onNext = mode.onNext, onKeepBuilding = { dismissed = true })
     }
     if (session.contractOpen) {
         ContractCard(level, onStart = { mode.session.send(SessionEvent.StartWork) }, onBack = mode.onLeave)
@@ -214,6 +229,7 @@ private fun TopBar(
     run: RunStateHolder,
     ui: WorkbenchUi,
     levelTitle: String?,
+    encode: Boolean,
     onBack: () -> Unit,
 ) {
     Row(
@@ -229,6 +245,7 @@ private fun TopBar(
             Palette.text, fontFamily = BoardFont, fontSize = 16.sp, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+        if (encode) return@Row
         BarButton("Undo", "Undo", state.canUndo) { ui.undo(holder) }
         BarButton("Redo", "Redo", state.canRedo) { ui.redo(holder) }
         Box(Modifier.weight(1f))

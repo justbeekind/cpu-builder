@@ -209,6 +209,16 @@ private fun DrawScope.drawLock(at: Offset, size: Float) {
     )
 }
 
+fun DrawScope.drawHighlight(placement: Placement, view: ViewTransform) {
+    val shape = Shapes.of(placement.component)
+    val c = view.cellPx
+    val origin = view.toPx(placement.origin)
+    val topLeft = Offset(origin.x - 0.5f * c, origin.y - 0.5f * c)
+    val size = Size((shape.width + 1) * c, (shape.height + 1) * c)
+    drawRoundRect(Palette.control.copy(alpha = 0.18f), topLeft, size, CornerRadius(0.5f * c))
+    drawRoundRect(Palette.control, topLeft, size, CornerRadius(0.5f * c), style = Stroke(3f))
+}
+
 fun DrawScope.drawFailureRing(placement: Placement, view: ViewTransform) {
     val shape = Shapes.of(placement.component)
     val c = view.cellPx

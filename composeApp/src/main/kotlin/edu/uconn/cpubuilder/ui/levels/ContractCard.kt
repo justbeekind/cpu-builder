@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import edu.uconn.cpubuilder.game.level.Level
+import edu.uconn.cpubuilder.game.level.LevelKind
 import edu.uconn.cpubuilder.ui.theme.BoardFont
 import edu.uconn.cpubuilder.ui.theme.Palette
 
@@ -56,15 +57,22 @@ fun ContractCard(level: Level, onStart: () -> Unit, onBack: () -> Unit) {
                 Text(lectureLabel(level.lecture), color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 12.sp)
                 Text(level.brief, color = Palette.text, fontFamily = BoardFont, fontSize = 13.sp, lineHeight = 18.sp)
                 Box(Modifier.weight(1f))
-                Text(
-                    "Parts on hand: " + if (level.palette.isEmpty()) "none, the board is already built" else
-                        level.palette.joinToString(", ") { "${partLabel(it.part)} ×${it.count}" },
-                    color = Palette.data, fontFamily = BoardFont, fontSize = 12.sp,
-                )
-                Text(
-                    "${level.tests.size} " + if (level.tests.size == 1) "test to pass" else "tests to pass",
-                    color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 12.sp,
-                )
+                if (level.kind == LevelKind.ENCODE) {
+                    Text(
+                        "${level.encode.size} " + if (level.encode.size == 1) "answer to check" else "answers to check",
+                        color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 12.sp,
+                    )
+                } else {
+                    Text(
+                        "Parts on hand: " + if (level.palette.isEmpty()) "none, the board is already built" else
+                            level.palette.joinToString(", ") { "${partLabel(it.part)} ×${it.count}" },
+                        color = Palette.data, fontFamily = BoardFont, fontSize = 12.sp,
+                    )
+                    Text(
+                        "${level.tests.size} " + if (level.tests.size == 1) "test to pass" else "tests to pass",
+                        color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 12.sp,
+                    )
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(ContractCardLayout.BUTTON_GAP.dp)) {
                 PanelButton("Start work", Modifier.width(ContractCardLayout.BUTTON_WIDTH.dp), primary = true, onClick = onStart)

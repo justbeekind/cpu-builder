@@ -4,6 +4,7 @@ import edu.uconn.cpubuilder.board.BoardLayout
 import edu.uconn.cpubuilder.board.Cell
 import edu.uconn.cpubuilder.board.Placement
 import edu.uconn.cpubuilder.core.circuit.Circuit
+import edu.uconn.cpubuilder.core.circuit.Component
 import edu.uconn.cpubuilder.core.circuit.PortRef
 import edu.uconn.cpubuilder.core.circuit.Wire
 
@@ -34,6 +35,12 @@ sealed interface BoardEvent {
     data class MoveComponent(val id: String, val origin: Cell) : BoardEvent
     data class RemoveComponent(val id: String) : BoardEvent
     data class ConnectPorts(val from: PortRef, val to: PortRef) : BoardEvent
+
+    /**
+     * Swaps the component of block [id] for [component], which must have the same type and ports (a different
+     * truth table, say). Position, wires and a locked block's lock stay.
+     */
+    data class ReplaceComponent(val id: String, val component: Component<*>) : BoardEvent
     data class RemoveWire(val wire: Wire) : BoardEvent
     data class Select(val selection: Selection?) : BoardEvent
     data object Clear : BoardEvent

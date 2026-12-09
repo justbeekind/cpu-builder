@@ -86,4 +86,15 @@ class SaveStoreTest {
         assertEquals("nop", saved.record("a", Score(1, 1.0, 1)).levels.getValue("a").program)
         assertEquals(setOf("a", "b"), saved.record("b", Score(1, 1.0, 1)).levels.keys)
     }
+
+    @Test
+    fun `complete marks a level done without a score and keeps its other progress`() {
+        val saved = SaveFile(mapOf("a" to LevelProgress(table = listOf("0110011:X"), best = Score(1, 1.0, 1))))
+        val done = saved.complete("a")
+        assertTrue(done.levels.getValue("a").completed)
+        assertEquals(saved.levels.getValue("a").copy(completed = true), done.levels.getValue("a"))
+        val fresh = SaveFile().complete("b")
+        assertEquals(LevelProgress(completed = true), fresh.levels.getValue("b"))
+        assertEquals(null, fresh.levels.getValue("b").best)
+    }
 }
