@@ -1,0 +1,27 @@
+{
+  "id": "1-1-fetch",
+  "era": 1,
+  "title": "Fetch",
+  "brief": "The program counter holds the address of the instruction to run. Instructions are 4 bytes long, so after each one the PC must advance by 4. Wire the PC through an adder so that every cycle the next instruction is fetched from instruction memory.",
+  "kind": "WIRE",
+  "lecture": "3.1",
+  "hints": [
+    "The PC output goes to the instruction memory's read address and also to one input of the adder.",
+    "Feed the constant 4 into the other adder input, and send the adder's sum back to the PC input."
+  ],
+  "palette": [
+    { "part": "Adder", "count": 1 },
+    { "part": "Constant", "count": 1 }
+  ],
+  "preplaced": [
+    { "id": "pc", "part": "Pc", "x": 3, "y": 15, "locked": true },
+    { "id": "instructionMemory", "part": "InstructionMemory", "x": 12, "y": 16, "locked": true }
+  ],
+  "compare": ["PC"],
+  "tests": [
+    {
+      "name": "four instructions in a row",
+      "program": "add t0, t1, t2\nsub t3, t4, t5\nand s1, s2, s3\nor a0, a1, a2"
+    }
+  ]
+}
