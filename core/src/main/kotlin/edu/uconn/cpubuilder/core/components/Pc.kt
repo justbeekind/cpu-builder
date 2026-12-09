@@ -2,11 +2,16 @@ package edu.uconn.cpubuilder.core.components
 
 import edu.uconn.cpubuilder.core.circuit.Component
 import edu.uconn.cpubuilder.core.circuit.Port
+import edu.uconn.cpubuilder.core.circuit.SignalKind
 import edu.uconn.cpubuilder.core.circuit.Signals
 
-class Pc : Component<WordState>() {
+/** [hasWrite] adds a `Write` input: 0 holds the PC (a stall). */
+data class Pc(val hasWrite: Boolean = false) : Component<WordState>() {
     override val type = "Pc"
-    override val inputs = listOf(Port("In", 32))
+    override val inputs = listOfNotNull(
+        Port("In", 32),
+        Port(WRITE, 1, SignalKind.CONTROL).takeIf { hasWrite },
+    )
     override val outputs = listOf(Port("Out", 32))
     override val initialState = WordState(0)
 
@@ -14,5 +19,10 @@ class Pc : Component<WordState>() {
 
     override fun evaluate(output: String, inputs: Signals, state: WordState) = state.value
 
-    override fun clock(inputs: Signals, state: WordState) = WordState(inputs["In"])
+    override fun clock(inputs: Signals, state: WordState) =
+        if (hasWrite && inputs[WRITE]?.and(1) == 0) state else WordState(inputs["In"])
+
+    companion object {
+        const val WRITE = "Write"
+    }
 }
