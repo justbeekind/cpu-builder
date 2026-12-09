@@ -67,9 +67,12 @@ class BoardGeometryTest {
     fun footprintGap() {
         val mux = edu.uconn.cpubuilder.core.components.Mux()
         val small = BoardStateHolder().apply { send(BoardEvent.PlaceComponent("Mux", Cell(0, 0))) }.state.value
-        assertEquals(false, footprintFits(small, mux, Cell(2, 0)))
-        assertEquals(true, footprintFits(small, mux, Cell(3, 0)))
-        assertEquals(true, footprintFits(small, mux, Cell(0, 7)))
+        assertEquals(false, footprintFits(small, mux, Cell(3, 0)))
+        assertEquals(true, footprintFits(small, mux, Cell(4, 0)))
+        assertEquals(false, footprintFits(small, mux, Cell(0, 7)))
+        assertEquals(true, footprintFits(small, mux, Cell(0, 8)))
+        assertEquals(false, footprintFits(small, mux, Cell(-3, 0)))
+        assertEquals(true, footprintFits(small, mux, Cell(-4, 0)))
         assertEquals(true, footprintFits(small, mux, Cell(0, 0), ignoreId = "mux1"))
     }
 }

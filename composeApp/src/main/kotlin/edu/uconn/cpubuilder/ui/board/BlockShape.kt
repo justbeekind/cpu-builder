@@ -78,7 +78,7 @@ private val table: Map<String, BlockShape> = mapOf(
     "ImmGen" to BlockShape(4, 4, Outline.OVAL, "Imm Gen", listOf(left("Instruction[31-0]", 2), right("Imm", 4, 2))),
     "InstructionMemory" to BlockShape(
         8, 12, Outline.RECT, "Instruction memory",
-        listOf(left("Read address", 1)) + rights(
+        listOf(left("Read address", 2)) + rights(
             8,
             "Instruction[6-0]",
             "Instruction[19-15]",

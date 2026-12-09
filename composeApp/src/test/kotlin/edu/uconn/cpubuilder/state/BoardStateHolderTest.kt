@@ -50,9 +50,9 @@ class BoardStateHolderTest {
     fun placeRejectsUnknownTypeAndBadFootprint() {
         place("Mux", 0)
         assertRejected { place("Nope", 20) }
-        assertRejected { place("Mux", 2) }
+        assertRejected { place("Mux", 3) }
         assertRejected { place("Mux", 1, 3) }
-        place("Mux", 3)
+        place("Mux", 4)
         assertEquals(2, state.placements.size)
     }
 

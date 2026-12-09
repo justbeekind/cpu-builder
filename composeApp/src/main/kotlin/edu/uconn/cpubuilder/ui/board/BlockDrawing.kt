@@ -12,8 +12,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import edu.uconn.cpubuilder.core.circuit.Component
 import edu.uconn.cpubuilder.core.circuit.SignalKind
 import edu.uconn.cpubuilder.state.Placement
@@ -128,24 +126,30 @@ private fun inward(side: Side) = when (side) {
 
 private const val LABEL_ZOOM = 0.6f
 
-private class PortLabel(val anchor: PortAnchor, val text: String)
+private class PortLabel(val anchor: PortAnchor, val inside: Boolean)
 
-private fun labelledPorts(component: Component<*>, shape: BlockShape, zoom: Float): List<PortLabel> {
+private fun labelsInside(component: Component<*>, shape: BlockShape, anchor: PortAnchor) = when (component.type) {
+    "Pc", "Constant" -> false
+    "MainControl" -> anchor.side == Side.RIGHT
+    "Alu" -> true
+    "Mux" -> anchor.port == "0" || anchor.port == "1"
+    else -> shape.outline == Outline.RECT
+}
+
+private fun portLabels(component: Component<*>, shape: BlockShape, zoom: Float): List<PortLabel> {
     if (zoom < LABEL_ZOOM) return emptyList()
-    val isMux = component.type == "Mux"
-    if (!isMux && shape.width < 5) return emptyList()
-    return shape.anchors.filter { !isMux || it.port == "0" || it.port == "1" }.map { PortLabel(it, it.port) }
+    return shape.anchors.mapNotNull { anchor ->
+        when {
+            anchor.side == Side.TOP || anchor.side == Side.BOTTOM -> PortLabel(anchor, inside = false)
+            labelsInside(component, shape, anchor) -> PortLabel(anchor, inside = true)
+            else -> null
+        }
+    }
 }
 
 /** The row (in cells from the top) for the block label: the free row nearest [preferred], or null if none. */
 private fun freeLabelRow(shape: BlockShape, labels: List<PortLabel>, preferred: Float): Float? {
-    val occupied = labels.map {
-        when (it.anchor.side) {
-            Side.TOP -> 0.6f
-            Side.BOTTOM -> shape.height - 0.6f
-            else -> it.anchor.dy.toFloat()
-        }
-    }
+    val occupied = labels.filter { it.inside }.map { it.anchor.dy.toFloat() }
     val rows = generateSequence(1f) { it + 0.5f }.takeWhile { it <= shape.height - 1f }
     return rows.filter { row -> occupied.all { abs(it - row) >= 1f } }.minByOrNull { abs(it - preferred) }
 }
@@ -177,15 +181,17 @@ fun DrawScope.drawBlock(placement: Placement, view: ViewTransform, selected: Boo
         drawCircle(color, dotRadius, point)
     }
 
-    val labels = labelledPorts(component, shape, view.zoom)
-    for (label in labels) drawPortLabel(label, shape, origin, c, measurer, portStyle, labels)
+    val labels = portLabels(component, shape, view.zoom)
+    for (label in labels) drawPortLabel(label, shape, origin, c, measurer, portStyle)
 
     val text = displayLabel(component, shape)
     if (text.isNotEmpty()) {
-        val layout = measurer.measure(
-            text, blockStyle, overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1,
-            constraints = Constraints(maxWidth = max(1, (shape.width * c - 4f).toInt())),
-        )
+        val available = (if (shape.outline == Outline.OVAL) shape.width * c * 0.85f else shape.width * c) - 4f
+        var layout = measurer.measure(text, blockStyle, softWrap = false, maxLines = 1)
+        if (layout.size.width > available) {
+            val fitted = blockStyle.copy(fontSize = blockStyle.fontSize * (available / layout.size.width))
+            layout = measurer.measure(text, fitted, softWrap = false, maxLines = 1)
+        }
         val preferred = if (shape.outline == Outline.RECT && shape.width >= 5) shape.height - 1.5f else shape.height / 2f
         val row = if (labels.isEmpty()) preferred else freeLabelRow(shape, labels, preferred)
         val x = origin.x + (shape.width * c - layout.size.width) / 2
@@ -201,29 +207,21 @@ private fun DrawScope.drawPortLabel(
     c: Float,
     measurer: TextMeasurer,
     style: TextStyle,
-    all: List<PortLabel>,
 ) {
     val anchor = label.anchor
+    val layout = measurer.measure(
+        anchor.port, if (label.inside) style else style.copy(color = Palette.control), softWrap = false, maxLines = 1,
+    )
     val stub = stubLength(shape, anchor) * c
     val pad = 4f
-    val sharesRow = all.any { it !== label && it.anchor.dy == anchor.dy && it.anchor.side == opposite(anchor.side) }
-    val horizontal = anchor.side == Side.LEFT || anchor.side == Side.RIGHT
-    val available = when {
-        !horizontal -> shape.width * c
-        sharesRow -> shape.width * c / 2 - pad * 2
-        else -> shape.width * c - stub - pad * 2
-    }
-    val layout = measurer.measure(
-        label.text, style, overflow = TextOverflow.Ellipsis, softWrap = false, maxLines = 1,
-        constraints = Constraints(maxWidth = max(1, available.toInt())),
-    )
     val ax = origin.x + anchor.dx * c
     val ay = origin.y + anchor.dy * c
+    val centeredY = ay - layout.size.height / 2f
     val topLeft = when (anchor.side) {
-        Side.LEFT -> Offset(ax + stub + pad, ay - layout.size.height / 2f)
-        Side.RIGHT -> Offset(ax - stub - pad - layout.size.width, ay - layout.size.height / 2f)
-        Side.TOP -> Offset(ax - layout.size.width / 2f, ay + stub + 1f)
-        Side.BOTTOM -> Offset(ax - layout.size.width / 2f, ay - stub - 1f - layout.size.height)
+        Side.LEFT -> Offset(ax + stub + pad, centeredY)
+        Side.RIGHT -> Offset(ax - stub - pad - layout.size.width, centeredY)
+        Side.TOP -> Offset(ax + pad, ay - layout.size.height - 1f)
+        Side.BOTTOM -> Offset(ax + pad, ay + 1f)
     }
     drawText(layout, topLeft = topLeft)
 }

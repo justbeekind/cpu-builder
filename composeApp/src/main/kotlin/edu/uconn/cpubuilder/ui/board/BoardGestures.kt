@@ -3,6 +3,7 @@ package edu.uconn.cpubuilder.ui.board
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import edu.uconn.cpubuilder.core.circuit.PortRef
+import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.core.components.Catalog
 import edu.uconn.cpubuilder.state.BoardEvent
 import edu.uconn.cpubuilder.state.BoardState
@@ -46,6 +47,7 @@ class BoardGestures(
     private val holder: BoardStateHolder,
     private val ui: WorkbenchUi,
     private val unit: Float,
+    private val paths: () -> Map<Wire, List<Cell>>,
 ) {
     private val state get() = holder.state.value
     private val view get() = ui.transform(unit)
@@ -58,7 +60,7 @@ class BoardGestures(
         val cell = view.toCell(pos)
         val port = portAt(state, cell.x, cell.y)
         val block = port?.ref?.component ?: blockAt(state, cell.x, cell.y)
-        val wire = if (block == null) wireAt(state, cell.x, cell.y) else null
+        val wire = if (block == null) wireAt(paths(), cell.x, cell.y) else null
         if (secondary) {
             when {
                 block != null -> holder.send(BoardEvent.RemoveComponent(block))

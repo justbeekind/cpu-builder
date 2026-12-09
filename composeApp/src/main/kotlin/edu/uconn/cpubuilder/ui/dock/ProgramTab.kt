@@ -13,17 +13,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import edu.uconn.cpubuilder.state.RunEvent
@@ -51,13 +55,33 @@ fun ProgramTab(run: RunState, send: (RunEvent) -> Unit) {
 
 @Composable
 private fun Editor(source: String, send: (RunEvent) -> Unit, modifier: Modifier) {
-    var field by remember { mutableStateOf(TextFieldValue(source)) }
+    val field = rememberTextFieldState(source)
+    val sent = remember { ArrayDeque<String>() }
+    var lastSeen by remember { mutableStateOf(source) }
+    val currentSend by rememberUpdatedState(send)
+
+    LaunchedEffect(source) {
+        val acknowledged = sent.indexOf(source)
+        if (acknowledged >= 0) {
+            repeat(acknowledged + 1) { sent.removeFirst() }
+        } else if (field.text.toString() != source) {
+            sent.clear()
+            lastSeen = source
+            field.setTextAndPlaceCursorAtEnd(source)
+        }
+    }
+    LaunchedEffect(field) {
+        snapshotFlow { field.text.toString() }.collect { text ->
+            if (text != lastSeen) {
+                lastSeen = text
+                sent.addLast(text)
+                currentSend(RunEvent.EditProgram(text))
+            }
+        }
+    }
+
     BasicTextField(
         field,
-        onValueChange = {
-            field = it
-            if (it.text != source) send(RunEvent.EditProgram(it.text))
-        },
         modifier = modifier
             .background(Palette.panelBackground)
             .border(1.dp, Palette.blockStroke)

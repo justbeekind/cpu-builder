@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import edu.uconn.cpubuilder.core.circuit.PortRef
+import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.core.components.Catalog
 import edu.uconn.cpubuilder.state.BoardState
 import edu.uconn.cpubuilder.state.BoardStateHolder
@@ -42,7 +44,9 @@ fun Board(
     unit: Float,
     modifier: Modifier = Modifier,
 ) {
-    val gestures = remember(holder, ui, unit) { BoardGestures(holder, ui, unit) }
+    val paths = remember(state.placements, state.wires) { wirePaths(state) }
+    val currentPaths by rememberUpdatedState(paths)
+    val gestures = remember(holder, ui, unit) { BoardGestures(holder, ui, unit) { currentPaths } }
     val measurer = rememberTextMeasurer()
     Box(
         modifier
@@ -66,11 +70,17 @@ fun Board(
                 }
             },
     ) {
-        Canvas(Modifier.fillMaxSize()) { drawBoard(state, run, ui, unit, measurer) }
+        Canvas(Modifier.fillMaxSize()) { drawBoard(state, paths, run, ui, unit, measurer) }
     }
 }
 
-private fun DrawScope.drawBoard(state: BoardState, run: RunState, ui: WorkbenchUi, unit: Float, measurer: TextMeasurer) {
+private fun DrawScope.drawBoard(
+    state: BoardState,
+    paths: Map<Wire, List<Cell>>,
+    run: RunState, ui: WorkbenchUi,
+    unit: Float,
+    measurer: TextMeasurer,
+) {
     val view = ui.transform(unit)
     drawRect(Palette.boardBackground)
     drawGrid(view)
@@ -86,13 +96,13 @@ private fun DrawScope.drawBoard(state: BoardState, run: RunState, ui: WorkbenchU
             attached -> 3.5f
             else -> 2f
         }
-        drawPolyline(wirePath(state, wire), wireColor(state, run, wire.from), width, view, dashed = false)
+        drawPolyline(paths.getValue(wire), wireColor(state, run, wire.from), width, view, dashed = false)
     }
 
     for (placement in state.placements.values) {
         drawBlock(placement, view, selection == Selection.Block(placement.id), measurer)
     }
-    drawValueChips(state, run, view, measurer)
+    drawValueChips(state, paths, run, view, measurer)
 
     val gesture = ui.gesture
     when (gesture) {
@@ -128,7 +138,7 @@ private fun DrawScope.drawGrid(view: ViewTransform) {
 }
 
 private fun wireColor(state: BoardState, run: RunState, from: PortRef): Color {
-    if (!wireIsLive(run, from)) return Palette.secondaryText
+    if (!wireIsLive(run, from)) return Palette.deadWire
     val port = state.placements.getValue(from.component).component.outputs.first { it.name == from.port }
     return kindColor(port.kind)
 }
@@ -158,7 +168,9 @@ private fun DrawScope.drawWiringPreview(state: BoardState, gesture: Gesture.Wiri
     val pointer = view.toCell(gesture.pointer)
     val target = wireTarget(state, gesture.from, pointer)
     val color = kindColor(output.kind)
-    val path = route(portCell(from, gesture.from.port), portSide(from, gesture.from.port), target.end, target.endSide)
+    val path = route(
+        portCell(from, gesture.from.port), portSide(from, gesture.from.port), target.end, target.endSide, obstacles(state),
+    )
     drawPolyline(path, color, 2f, view, dashed = true)
 
     val ringRadius = view.cellPx * 0.45f

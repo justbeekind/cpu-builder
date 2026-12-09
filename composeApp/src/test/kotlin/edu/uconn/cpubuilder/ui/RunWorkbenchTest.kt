@@ -20,6 +20,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -135,9 +136,29 @@ class RunWorkbenchTest {
     @Test
     fun `program error`() {
         click(loadButton)
+        val before = editorPixels()
         run.send(RunEvent.EditProgram("add x1, x2, x32"))
         assertEquals(1, runState.assemblyErrors.single().line)
+        assertNotEquals(before.toList(), editorPixels().toList())
         screenshot("program-error")
+    }
+
+    @Test
+    fun `editor follows program text set from outside`() {
+        click(loadButton)
+        run.send(RunEvent.EditProgram("add x1, x2, x3"))
+        val short = editorPixels()
+        run.send(RunEvent.EditProgram("add x1, x2, x3\nadd x4, x5, x6\nadd x7, x8, x9"))
+        assertNotEquals(short.toList(), editorPixels().toList())
+        run.send(RunEvent.EditProgram("add x1, x2, x3"))
+        assertEquals(short.toList(), editorPixels().toList())
+    }
+
+    private fun editorPixels(): IntArray {
+        val bitmap = Bitmap.makeFromImage(frame())
+        val x0 = 12
+        val y0 = WINDOW_HEIGHT - 230 + 44
+        return IntArray(600 * 60) { bitmap.getColor(x0 + it % 600, y0 + it / 600) }
     }
 
     @Test

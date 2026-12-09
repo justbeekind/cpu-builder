@@ -10,6 +10,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import edu.uconn.cpubuilder.core.circuit.PortRef
+import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.state.BoardState
 import edu.uconn.cpubuilder.state.RunState
 import edu.uconn.cpubuilder.ui.theme.BoardFont
@@ -34,7 +35,12 @@ fun portValue(state: BoardState, run: RunState, id: String, port: String, isOutp
 
 fun wireIsLive(run: RunState, from: PortRef) = run.wiringErrors.isEmpty() && from in run.values
 
-fun DrawScope.drawValueChips(state: BoardState, run: RunState, view: ViewTransform, measurer: TextMeasurer) {
+fun DrawScope.drawValueChips(
+    state: BoardState,
+    paths: Map<Wire, List<Cell>>,
+    run: RunState, view: ViewTransform,
+    measurer: TextMeasurer,
+) {
     if (view.zoom < CHIP_ZOOM || run.wiringErrors.isNotEmpty()) return
     val c = view.cellPx
     val style = TextStyle(fontFamily = BoardFont, fontSize = (c * 0.6f).toSp(), color = Palette.text)
@@ -42,7 +48,7 @@ fun DrawScope.drawValueChips(state: BoardState, run: RunState, view: ViewTransfo
         val placement = state.placements.getValue(from.component)
         val port = placement.component.outputs.first { it.name == from.port }
         val value = run.values[from]
-        val path = wirePath(state, wires.first())
+        val path = paths.getValue(wires.first())
         val start = view.toPx(path[0])
         val next = view.toPx(path[1])
         val dx = (next.x - start.x).sign
