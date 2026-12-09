@@ -53,6 +53,7 @@ enum class Op(
     JAL("jal", Format.UJ, 0x6F);
 
     val isShiftImmediate: Boolean get() = this == SLLI || this == SRLI || this == SRAI
+    val isLoad: Boolean get() = this == LB || this == LH || this == LW || this == LBU || this == LHU
 
     companion object {
         private val byMnemonic = entries.associateBy { it.mnemonic }

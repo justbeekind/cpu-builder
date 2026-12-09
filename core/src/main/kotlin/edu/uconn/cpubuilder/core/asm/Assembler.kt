@@ -1,8 +1,6 @@
 package edu.uconn.cpubuilder.core.asm
 
-import edu.uconn.cpubuilder.core.isa.Format
 import edu.uconn.cpubuilder.core.isa.Instruction
-import edu.uconn.cpubuilder.core.isa.Op
 import edu.uconn.cpubuilder.core.isa.Registers
 import edu.uconn.cpubuilder.core.isa.encode
 
@@ -47,14 +45,6 @@ fun assemble(source: String, baseAddress: Int = 0): AssemblyResult {
     }
 }
 
-private fun shapeError(mnemonic: String, pattern: String) =
-    AsmException("`$mnemonic` expects: $pattern")
-
-private fun plains(mnemonic: String, pattern: String, ops: List<Operand>, count: Int): List<String> {
-    if (ops.size != count || ops.any { it !is Operand.Plain }) throw shapeError(mnemonic, pattern)
-    return ops.map { (it as Operand.Plain).text }
-}
-
 private fun register(text: String): Int =
     Registers.parse(text) ?: throw AsmException("unknown register `$text`")
 
@@ -86,28 +76,43 @@ private fun upperImmediate(text: String): Int {
     return value.toInt() shl 12
 }
 
-private fun memory(mem: Operand.Mem): Pair<Int, Int> {
+private fun memoryOffset(mem: Operand.Mem): Int {
     val offset = mem.offset ?: throw AsmException("missing offset: write `0(${mem.base})`")
     if (Registers.parse(offset) != null) throw AsmException("offset must be a number, not register `$offset`")
-    val imm = immediate12(offset)
-    return imm to register(mem.base)
+    return immediate12(offset)
 }
 
-private fun labelOffset(
-    mnemonic: String,
-    pattern: String,
-    name: String,
-    address: Int,
-    labels: Map<String, Int>,
-    min: Int,
-    max: Int,
-    what: String,
-): Int {
-    if (!isIdentifier(name)) throw shapeError(mnemonic, pattern)
+private fun labelOffset(name: String, reach: Reach, address: Int, labels: Map<String, Int>): Int {
     val target = labels[name] ?: throw AsmException("undefined label `$name`")
     val offset = target - address
-    if (offset !in min..max) throw AsmException("$what target `$name` is too far (offset $offset)")
+    if (offset !in reach.range) throw AsmException("${reach.what} target `$name` is too far (offset $offset)")
     return offset
+}
+
+private fun matches(form: Form, ops: List<Operand>) =
+    form.slots.size == ops.size && form.slots.zip(ops).all { (slot, op) ->
+        when (slot) {
+            Slot.MEM -> op is Operand.Mem
+            Slot.LABEL -> op is Operand.Plain && isIdentifier(op.text)
+            else -> op is Operand.Plain
+        }
+    }
+
+private fun read(slot: Slot, operand: Operand, form: Form, address: Int, labels: Map<String, Int>, into: MutableMap<Slot, Int>) {
+    if (operand is Operand.Mem) {
+        into[Slot.IMM] = memoryOffset(operand)
+        into[Slot.RS1] = register(operand.base)
+        return
+    }
+    val text = (operand as Operand.Plain).text
+    when (slot) {
+        Slot.RD, Slot.RS1, Slot.RS2, Slot.RS -> into[slot] = register(text)
+        Slot.IMM -> into[Slot.IMM] = immediate12(text)
+        Slot.SHAMT -> into[Slot.IMM] = shiftAmount(text)
+        Slot.IMM20 -> into[Slot.IMM] = upperImmediate(text)
+        Slot.LABEL -> into[Slot.IMM] = labelOffset(text, form.reach, address, labels)
+        Slot.MEM -> error("MEM slot requires a memory operand")
+    }
 }
 
 private fun build(
@@ -116,90 +121,11 @@ private fun build(
     address: Int,
     labels: Map<String, Int>,
 ): Pair<Instruction, Boolean> {
-    val m = written.lowercase()
-    when (m) {
-        "nop" -> {
-            plains(m, "no operands", ops, 0)
-            return Instruction(Op.ADDI) to true
-        }
-        "mv", "neg", "not" -> {
-            val (rd, rs) = plains(m, "rd, rs", ops, 2)
-            val instruction = when (m) {
-                "mv" -> Instruction(Op.ADDI, rd = register(rd), rs1 = register(rs))
-                "neg" -> Instruction(Op.SUB, rd = register(rd), rs2 = register(rs))
-                else -> Instruction(Op.XORI, rd = register(rd), rs1 = register(rs), imm = -1)
-            }
-            return instruction to true
-        }
-        "li" -> {
-            val (rd, imm) = plains(m, "rd, imm", ops, 2)
-            return Instruction(Op.ADDI, rd = register(rd), imm = immediate12(imm)) to true
-        }
-        "j" -> {
-            val (target) = plains(m, "label", ops, 1)
-            val offset = labelOffset(m, "label", target, address, labels, -1048576, 1048574, "jump")
-            return Instruction(Op.JAL, imm = offset) to true
-        }
-    }
-
-    val op = Op.fromMnemonic(m) ?: throw AsmException("unknown instruction `$written`")
-    val instruction = when {
-        op.format == Format.R -> {
-            val (rd, rs1, rs2) = plains(m, "rd, rs1, rs2", ops, 3)
-            Instruction(op, rd = register(rd), rs1 = register(rs1), rs2 = register(rs2))
-        }
-        op.isShiftImmediate -> {
-            val (rd, rs1, shamt) = plains(m, "rd, rs1, shamt", ops, 3)
-            Instruction(op, rd = register(rd), rs1 = register(rs1), imm = shiftAmount(shamt))
-        }
-        op == Op.JALR && ops.size == 2 -> {
-            val mem = ops[1] as? Operand.Mem ?: throw shapeError(m, "rd, rs1, imm")
-            val rd = (ops[0] as? Operand.Plain)?.text ?: throw shapeError(m, "rd, rs1, imm")
-            val rdNumber = register(rd)
-            val (imm, rs1) = memory(mem)
-            Instruction(op, rd = rdNumber, rs1 = rs1, imm = imm)
-        }
-        op.format == Format.I && op.opcode == 0x03 -> {
-            val pattern = "rd, imm(rs1)"
-            val mem = ops.getOrNull(1) as? Operand.Mem
-            val rd = (ops.getOrNull(0) as? Operand.Plain)?.text
-            if (ops.size != 2 || mem == null || rd == null) throw shapeError(m, pattern)
-            val rdNumber = register(rd)
-            val (imm, rs1) = memory(mem)
-            Instruction(op, rd = rdNumber, rs1 = rs1, imm = imm)
-        }
-        op.format == Format.I -> {
-            val (rd, rs1, imm) = plains(m, "rd, rs1, imm", ops, 3)
-            Instruction(op, rd = register(rd), rs1 = register(rs1), imm = immediate12(imm))
-        }
-        op.format == Format.S -> {
-            val mem = ops.getOrNull(1) as? Operand.Mem
-            val rs2 = (ops.getOrNull(0) as? Operand.Plain)?.text
-            if (ops.size != 2 || mem == null || rs2 == null) throw shapeError(m, "rs2, imm(rs1)")
-            val rs2Number = register(rs2)
-            val (imm, rs1) = memory(mem)
-            Instruction(op, rs1 = rs1, rs2 = rs2Number, imm = imm)
-        }
-        op.format == Format.SB -> {
-            val pattern = "rs1, rs2, label"
-            val (rs1, rs2, target) = plains(m, pattern, ops, 3)
-            val offset = labelOffset(m, pattern, target, address, labels, -4096, 4094, "branch")
-            Instruction(op, rs1 = register(rs1), rs2 = register(rs2), imm = offset)
-        }
-        op.format == Format.U -> {
-            val (rd, imm) = plains(m, "rd, imm20", ops, 2)
-            Instruction(op, rd = register(rd), imm = upperImmediate(imm))
-        }
-        else -> {
-            val pattern = "rd, label"
-            val (rd, target) = if (ops.size == 1) {
-                listOf("ra") + plains(m, pattern, ops, 1)
-            } else {
-                plains(m, pattern, ops, 2)
-            }
-            val offset = labelOffset(m, pattern, target, address, labels, -1048576, 1048574, "jump")
-            Instruction(op, rd = register(rd), imm = offset)
-        }
-    }
-    return instruction to false
+    val mnemonic = written.lowercase()
+    val forms = syntax[mnemonic] ?: throw AsmException("unknown instruction `$written`")
+    val form = forms.firstOrNull { matches(it, ops) }
+        ?: throw AsmException("`$mnemonic` expects: ${forms.first().pattern}")
+    val values = HashMap<Slot, Int>()
+    form.slots.zip(ops).forEach { (slot, operand) -> read(slot, operand, form, address, labels, values) }
+    return form.build(values) to form.pseudo
 }

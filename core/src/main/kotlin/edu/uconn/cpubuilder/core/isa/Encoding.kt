@@ -47,17 +47,9 @@ fun encode(instruction: Instruction): Int {
     }
 }
 
-private fun formatOf(opcode: Int): Format? = when (opcode) {
-    0x33 -> Format.R
-    0x13, 0x03, 0x67 -> Format.I
-    0x23 -> Format.S
-    0x63 -> Format.SB
-    0x37, 0x17 -> Format.U
-    0x6F -> Format.UJ
-    else -> null
-}
+private val formatByOpcode = Op.entries.associate { it.opcode to it.format }
 
-fun immediate(word: Int): Int = when (formatOf(word and 0x7F)) {
+fun immediate(word: Int): Int = when (formatByOpcode[word and 0x7F]) {
     Format.I -> word shr 20
     Format.S -> ((word shr 25) shl 5) or ((word shr 7) and 0x1F)
     Format.SB -> ((word shr 31) shl 12) or
