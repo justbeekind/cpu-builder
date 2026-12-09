@@ -7,12 +7,15 @@ class BundledLevelsTest {
     private val levels = LevelLoader.loadAll()
 
     @Test
-    fun `the twelve levels load in play order`() {
+    fun `the twenty levels load in play order`() {
         assertEquals(
             listOf(
                 "1-1-fetch", "1-2-r-type", "1-3-load-store", "1-4-branch",
                 "2-1-alu-control", "2-2-main-control",
                 "3-1-encode", "3-2-decode", "3-3-branch-offsets", "3-4-sum-array", "3-5-function-call", "3-6-big-constant",
+                "4-1-destination-register", "4-2-control-signals", "4-3-insert-nops",
+                "5-1-forward-to-alu", "5-2-load-use-stall", "5-3-load-then-store", "5-4-reorder-code",
+                "6-1-flush",
             ),
             levels.map { it.id },
         )

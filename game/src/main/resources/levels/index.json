@@ -10,5 +10,13 @@
   "3-3-branch-offsets.json",
   "3-4-sum-array.json",
   "3-5-function-call.json",
-  "3-6-big-constant.json"
+  "3-6-big-constant.json",
+  "4-1-destination-register.json",
+  "4-2-control-signals.json",
+  "4-3-insert-nops.json",
+  "5-1-forward-to-alu.json",
+  "5-2-load-use-stall.json",
+  "5-3-load-then-store.json",
+  "5-4-reorder-code.json",
+  "6-1-flush.json"
 ]
