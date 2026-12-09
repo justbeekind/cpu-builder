@@ -1,0 +1,135 @@
+package edu.uconn.cpubuilder.state
+
+import edu.uconn.cpubuilder.core.circuit.Wire
+import edu.uconn.cpubuilder.core.components.Catalog
+import edu.uconn.cpubuilder.ui.board.Shapes
+import edu.uconn.cpubuilder.ui.board.footprintFits
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+class BoardStateHolder(initial: BoardState = BoardState()) {
+    private val mutableState = MutableStateFlow(initial)
+    val state: StateFlow<BoardState> = mutableState
+
+    private data class Snapshot(val placements: Map<String, Placement>, val wires: List<Wire>)
+
+    private val undoStack = ArrayDeque<Snapshot>()
+    private val redoStack = ArrayDeque<Snapshot>()
+
+    private fun BoardState.snapshot() = Snapshot(placements, wires)
+
+    private fun BoardState.withHistoryFlags() = copy(canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty())
+
+    private fun commit(next: BoardState) {
+        undoStack.addLast(mutableState.value.snapshot())
+        redoStack.clear()
+        mutableState.value = next.withHistoryFlags()
+    }
+
+    private fun restore(snapshot: Snapshot) {
+        val current = mutableState.value
+        val selection = when (val selected = current.selection) {
+            is Selection.Block -> selected.takeIf { it.id in snapshot.placements }
+            is Selection.Connection -> selected.takeIf { it.wire in snapshot.wires }
+            null -> null
+        }
+        mutableState.value = current.copy(
+            placements = snapshot.placements,
+            wires = snapshot.wires,
+            selection = selection,
+            notice = null,
+        ).withHistoryFlags()
+    }
+
+    private fun newId(type: String): String {
+        val prefix = type.replaceFirstChar { it.lowercase() }
+        val number = generateSequence(1) { it + 1 }.first { "$prefix$it" !in mutableState.value.placements }
+        return "$prefix$number"
+    }
+
+    fun send(event: BoardEvent) {
+        val current = mutableState.value
+        when (event) {
+            is BoardEvent.PlaceComponent -> {
+                val component = Catalog.create(event.type) ?: return
+                if (!footprintFits(current, component, event.origin)) return
+                val id = newId(event.type)
+                commit(
+                    current.copy(
+                        placements = current.placements + (id to Placement(id, component, event.origin)),
+                        selection = Selection.Block(id),
+                        notice = null,
+                    ),
+                )
+            }
+
+            is BoardEvent.MoveComponent -> {
+                val placement = current.placements[event.id] ?: return
+                if (placement.origin == event.origin) return
+                if (!footprintFits(current, placement.component, event.origin, ignoreId = event.id)) return
+                commit(
+                    current.copy(
+                        placements = current.placements + (event.id to placement.copy(origin = event.origin)),
+                        notice = null,
+                    ),
+                )
+            }
+
+            is BoardEvent.RemoveComponent -> {
+                val placement = current.placements[event.id] ?: return
+                val removedWires = current.wires.filter { it.from.component == event.id || it.to.component == event.id }
+                val selection = when (val selected = current.selection) {
+                    is Selection.Block -> selected.takeIf { it.id != event.id }
+                    is Selection.Connection -> selected.takeIf { it.wire !in removedWires }
+                    null -> null
+                }
+                val shape = Shapes.of(placement.component)
+                commit(
+                    current.copy(
+                        placements = current.placements - event.id,
+                        wires = current.wires - removedWires.toSet(),
+                        selection = selection,
+                        notice = "${shape.label.ifEmpty { placement.component.type }} removed",
+                    ),
+                )
+            }
+
+            is BoardEvent.ConnectPorts -> {
+                val wire = Wire(event.from, event.to)
+                if (wire in current.wires) return
+                val circuit = current.toCircuit()
+                val output = circuit.outputPort(event.from) ?: return
+                val input = circuit.inputPort(event.to) ?: return
+                if (output.width != input.width) return
+                commit(
+                    current.copy(
+                        wires = current.wires.filter { it.to != event.to } + wire,
+                        notice = null,
+                    ),
+                )
+            }
+
+            is BoardEvent.RemoveWire -> {
+                if (event.wire !in current.wires) return
+                val selection = current.selection.takeIf { it != Selection.Connection(event.wire) }
+                commit(current.copy(wires = current.wires - event.wire, selection = selection, notice = "Wire removed"))
+            }
+
+            is BoardEvent.Select -> mutableState.value = current.copy(selection = event.selection)
+
+            BoardEvent.DismissNotice -> mutableState.value = current.copy(notice = null)
+
+            BoardEvent.Undo -> {
+                val snapshot = undoStack.removeLastOrNull() ?: return
+                redoStack.addLast(current.snapshot())
+                restore(snapshot)
+            }
+
+            BoardEvent.Redo -> {
+                val snapshot = redoStack.removeLastOrNull() ?: return
+                undoStack.addLast(current.snapshot())
+                restore(snapshot)
+            }
+        }
+    }
+}
