@@ -22,8 +22,12 @@ data class BoardState(
     val canRedo: Boolean = false,
     /** Catalog name to how many the player may place; null means unlimited. */
     val palette: Map<String, Int>? = null,
+    /** The board a level starts with, which "Reset level" returns to; empty in the sandbox. */
+    val baseline: BoardLayout = BoardLayout(emptyList(), emptyList()),
 ) {
     fun toCircuit(): Circuit = Circuit(placements.mapValues { it.value.component }, wires)
+
+    val atBaseline: Boolean get() = placements == baseline.placements.associateBy { it.id } && wires == baseline.wires
 }
 
 /** How many more of [part] can be placed, or null when the board has no parts budget. */
@@ -44,10 +48,13 @@ sealed interface BoardEvent {
     data class RemoveWire(val wire: Wire) : BoardEvent
     data class Select(val selection: Selection?) : BoardEvent
     data object Clear : BoardEvent
+
+    /** Returns the board to [BoardState.baseline] as one undoable step; ignored when it is already there. */
+    data object ResetLevel : BoardEvent
     data class Load(val layout: BoardLayout) : BoardEvent
 
-    /** Replaces the board with [layout] and [palette], and forgets all undo history. */
-    data class Open(val layout: BoardLayout, val palette: Map<String, Int>?) : BoardEvent
+    /** Replaces the board with [layout] and [palette], and forgets all undo history. [baseline] is what reset returns to. */
+    data class Open(val layout: BoardLayout, val palette: Map<String, Int>?, val baseline: BoardLayout = layout) : BoardEvent
     data object DismissNotice : BoardEvent
     data object Undo : BoardEvent
     data object Redo : BoardEvent

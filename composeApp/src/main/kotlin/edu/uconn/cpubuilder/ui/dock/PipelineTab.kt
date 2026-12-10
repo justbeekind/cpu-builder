@@ -30,10 +30,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import edu.uconn.cpubuilder.core.machine.PipelineStatus
 import edu.uconn.cpubuilder.core.machine.StageView
 import edu.uconn.cpubuilder.state.DiagramRow
+import edu.uconn.cpubuilder.state.PipelineDiagram
 import edu.uconn.cpubuilder.state.RunState
 import edu.uconn.cpubuilder.state.SAME_STAGE
+import edu.uconn.cpubuilder.state.describe
 import edu.uconn.cpubuilder.state.pipelineDiagram
 import edu.uconn.cpubuilder.state.stageContents
 import edu.uconn.cpubuilder.ui.theme.BoardFont
@@ -45,8 +48,14 @@ private val ROW_HEIGHT = 20.dp
 
 @Composable
 fun PipelineTab(run: RunState) {
+    val status = run.pipeline
+    if (status is PipelineStatus.Incomplete) {
+        Text(describe(status), color = Palette.invalid, fontFamily = BoardFont, fontSize = 13.sp)
+        return
+    }
     val program = run.program ?: return
-    val diagram = remember(run.stages, program) { pipelineDiagram(run.stages, program) }
+    if (run.stages.isEmpty()) return
+    val diagram = remember(run.stages, run.stagesFrom, program) { pipelineDiagram(run.stages, program, run.stagesFrom) }
     val now = remember(run.stages, program) { stageContents(run.stages.last(), program) }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -61,12 +70,13 @@ fun PipelineTab(run: RunState) {
                 )
             }
         }
-        Grid(diagram.rows, run.cycle)
+        Grid(diagram, run.cycle - diagram.firstCycle)
     }
 }
 
 @Composable
-private fun Grid(rows: List<DiagramRow>, current: Int) {
+private fun Grid(diagram: PipelineDiagram, current: Int) {
+    val rows = diagram.rows
     val horizontal = rememberScrollState()
     val vertical = rememberScrollState()
     var viewportPx by remember { mutableIntStateOf(0) }
@@ -82,15 +92,14 @@ private fun Grid(rows: List<DiagramRow>, current: Int) {
     }
     LaunchedEffect(rows.size, vertical.maxValue) { vertical.scrollTo(vertical.maxValue) }
 
-    val cycles = rows.firstOrNull()?.cells?.size ?: 0
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(ROW_HEIGHT)) {
             Box(Modifier.width(LABEL_WIDTH).height(ROW_HEIGHT), contentAlignment = Alignment.CenterStart) {
                 Text("Cycle", color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 12.sp)
             }
             Row(Modifier.weight(1f).horizontalScroll(horizontal)) {
-                for (cycle in 0 until cycles) {
-                    Cell((cycle + 1).toString(), cycle == current, null, if (cycle == current) Palette.data else Palette.secondaryText, bold = cycle == current)
+                for (cycle in 0 until diagram.cycles) {
+                    Cell((diagram.firstCycle + cycle + 1).toString(), cycle == current, null, if (cycle == current) Palette.data else Palette.secondaryText, bold = cycle == current)
                 }
             }
         }

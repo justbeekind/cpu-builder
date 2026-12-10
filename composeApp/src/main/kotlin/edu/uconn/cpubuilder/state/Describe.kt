@@ -5,6 +5,7 @@ import edu.uconn.cpubuilder.core.asm.assemble
 import edu.uconn.cpubuilder.core.circuit.CircuitError
 import edu.uconn.cpubuilder.core.cpu.ReferenceCpu
 import edu.uconn.cpubuilder.core.isa.Registers
+import edu.uconn.cpubuilder.core.machine.PipelineStatus
 import edu.uconn.cpubuilder.game.bench.Difference
 import edu.uconn.cpubuilder.game.bench.Verdict
 import edu.uconn.cpubuilder.game.level.Compare
@@ -48,6 +49,10 @@ fun describe(verdict: Verdict, level: Level): String = when (verdict) {
     is Verdict.TooManyParts -> "This board uses ${count(verdict.actual, "part")}; the limit for this level is ${verdict.limit}."
     is Verdict.IncompletePipeline -> incompletePipelineText(verdict)
 }
+
+/** The same sentence for a board being run in the sandbox or a level. */
+fun describe(status: PipelineStatus.Incomplete): String =
+    incompletePipelineText(Verdict.IncompletePipeline(status.missing.map { it.label }, status.duplicated.map { it.label }))
 
 private fun incompletePipelineText(verdict: Verdict.IncompletePipeline): String {
     val details = listOfNotNull(

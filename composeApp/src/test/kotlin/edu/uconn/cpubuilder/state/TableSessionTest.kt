@@ -19,7 +19,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 
 class TableSessionTest {
     private val store = SaveStore(Files.createTempDirectory("cpu-builder-table").resolve("save.json"))
@@ -42,11 +47,12 @@ class TableSessionTest {
         }
     }
 
-    private fun open(level: Level): Open {
+    private fun open(level: Level, io: CoroutineDispatcher = Dispatchers.Unconfined): Open {
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val board = BoardStateHolder()
         val run = RunStateHolder(board.state, scope, initialSource = "")
-        return Open(board, SessionHolder(level, board, run, store, scope, Dispatchers.Unconfined), level.table!!.block)
+        val session = SessionHolder(level, board, run, store, scope, io) { awaitCancellation() }
+        return Open(board, session, level.table!!.block)
     }
 
     private val mainGoal = openTable(MainControl(), emptyList(), null)!!.view
@@ -163,5 +169,28 @@ class TableSessionTest {
         assertIs<Verdict.Fail>(open.state.verdict)
         runBlocking { open.session.awaitSaved() }
         assertEquals("0000", open(tableLevel("aluControl", ALU_BLANK)).table.view.rows[5].cells[6])
+    }
+
+    @Test
+    fun `selecting another test while the bench runs still publishes and records the verdict`() {
+        val level = tableLevel("control", MAIN_BLANK).let { it.copy(tests = it.tests + it.tests.first().copy(name = "again")) }
+        val executor = Executors.newSingleThreadExecutor()
+        val latch = CountDownLatch(1)
+        executor.execute { latch.await() }
+        try {
+            val open = open(level, executor.asCoroutineDispatcher())
+            open.fillLikeTheLecture(mainGoal)
+            open.session.send(SessionEvent.RunTests)
+            open.session.send(SessionEvent.SelectTest(1))
+            assertNull(open.state.verdict)
+            latch.countDown()
+            runBlocking { open.session.awaitSaved() }
+            assertIs<Verdict.Pass>(open.state.verdict)
+            assertEquals(1, open.state.selectedTest)
+            assertTrue(store.load().levels.getValue(level.id).completed)
+        } finally {
+            latch.countDown()
+            executor.shutdown()
+        }
     }
 }

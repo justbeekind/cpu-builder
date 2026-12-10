@@ -68,13 +68,43 @@ class LockedBoardTest {
     }
 
     @Test
-    fun `clear keeps locked blocks and drops every wire`() {
+    fun `reset level returns to the starting board in one undoable step`() {
         holder.send(BoardEvent.PlaceComponent("Adder", Cell(30, 2)))
         connect("pc.Out", "adder1.A")
-        holder.send(BoardEvent.Clear)
+        holder.send(BoardEvent.ResetLevel)
         assertEquals(setOf("pc", "instructionMemory"), state.placements.keys)
         assertTrue(state.wires.isEmpty())
-        assertRejected { holder.send(BoardEvent.Clear) }
+        assertTrue(state.atBaseline)
+        assertRejected { holder.send(BoardEvent.ResetLevel) }
+        holder.send(BoardEvent.Undo)
+        assertEquals(setOf("pc", "instructionMemory", "adder1"), state.placements.keys)
+        assertEquals(1, state.wires.size)
+        assertEquals(mapOf("Adder" to 1, "Constant" to 1), state.palette)
+    }
+
+    @Test
+    fun `reset level restores prewired wires the player deleted`() {
+        val sum = levels.first { it.id == "3-4-sum-array" }
+        val board = BoardStateHolder().also { it.send(BoardEvent.Open(sum.toBoardLayout(), sum.paletteCounts())) }
+        val start = board.state.value
+        assertEquals(42, start.wires.size)
+        assertTrue(start.atBaseline)
+        board.send(BoardEvent.RemoveWire(start.wires[0]))
+        board.send(BoardEvent.RemoveWire(start.wires[1]))
+        assertFalse(board.state.value.atBaseline)
+        board.send(BoardEvent.ResetLevel)
+        assertEquals(start.wires, board.state.value.wires)
+        assertEquals(start.placements, board.state.value.placements)
+        board.send(BoardEvent.Undo)
+        assertEquals(40, board.state.value.wires.size)
+    }
+
+    @Test
+    fun `clear in the sandbox still empties the board`() {
+        val sandbox = BoardStateHolder()
+        sandbox.send(BoardEvent.PlaceComponent("Adder", Cell(2, 2)))
+        sandbox.send(BoardEvent.Clear)
+        assertTrue(sandbox.state.value.placements.isEmpty())
     }
 
     @Test

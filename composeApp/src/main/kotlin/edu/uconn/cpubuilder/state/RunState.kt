@@ -6,6 +6,7 @@ import edu.uconn.cpubuilder.core.circuit.CircuitError
 import edu.uconn.cpubuilder.core.circuit.PortRef
 import edu.uconn.cpubuilder.core.cpu.CpuState
 import edu.uconn.cpubuilder.core.machine.MachineView
+import edu.uconn.cpubuilder.core.machine.PipelineStatus
 import edu.uconn.cpubuilder.core.machine.StageView
 
 val SANDBOX_PROGRAM = """
@@ -39,17 +40,27 @@ data class RunState(
     val running: Boolean,
     /** Cycles per second while running. */
     val speed: Int,
-    /** Which instruction is in which stage in cycles 0 to [cycle]; empty when the circuit is not a pipeline. */
+    /** Which instruction is in which stage in the last [DIAGRAM_WINDOW] cycles up to [cycle]; empty when the circuit is not a pipeline. */
     val stages: List<StageView> = emptyList(),
+    /** The cycle that `stages[0]` belongs to. */
+    val stagesFrom: Int = 0,
+    val pipeline: PipelineStatus = PipelineStatus.None,
+    /** Why the last automatic run stopped before the program finished; null otherwise. */
+    val notice: String? = null,
 )
 
 val RUN_SPEEDS = listOf(1, 4, 16, 64)
+
+/** Automatic running stops after this many cycles from where Run was pressed. */
+const val RUN_LIMIT = 2000
+
+const val RUN_LIMIT_NOTICE = "Stopped after $RUN_LIMIT cycles. The program has not finished."
 
 sealed interface RunEvent {
     /** Typing in the editor. */
     data class EditProgram(val source: String) : RunEvent
 
-    /** Replace the program from outside the editor (level start, reset to starter text). */
+    /** Replace the program from outside the editor (level start, "Reset program"). */
     data class LoadProgram(val source: String) : RunEvent
     data object Step : RunEvent
     data object StepBack : RunEvent

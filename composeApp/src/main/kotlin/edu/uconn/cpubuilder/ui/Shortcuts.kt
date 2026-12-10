@@ -11,7 +11,7 @@ import androidx.compose.ui.input.key.type
 import edu.uconn.cpubuilder.state.BoardStateHolder
 
 fun handleShortcut(event: KeyEvent, holder: BoardStateHolder, ui: WorkbenchUi): Boolean {
-    if (event.type != KeyEventType.KeyDown) return false
+    if (event.type != KeyEventType.KeyDown || ui.textFocused) return false
     val command = event.isCtrlPressed || event.isMetaPressed
     return when {
         event.key == Key.Escape -> ui.cancel().let { true }

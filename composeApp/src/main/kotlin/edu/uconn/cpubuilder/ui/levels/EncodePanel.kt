@@ -19,13 +19,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +44,7 @@ import edu.uconn.cpubuilder.state.SessionEvent
 import edu.uconn.cpubuilder.state.SessionState
 import edu.uconn.cpubuilder.state.ask
 import edu.uconn.cpubuilder.state.fieldBreakdown
+import edu.uconn.cpubuilder.ui.reportsTextFocus
 import edu.uconn.cpubuilder.ui.theme.BoardFont
 import edu.uconn.cpubuilder.ui.theme.Palette
 
@@ -135,11 +133,15 @@ private fun TaskRow(index: Int, task: EncodeTask, answer: String, mark: Boolean?
     val asked = ask(task)
     val shape = RoundedCornerShape(6.dp)
     val field = rememberTextFieldState(answer)
-    val current by rememberUpdatedState(answer)
     LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { if (it != current) send(SessionEvent.EditAnswer(index, it)) }
+        var last = field.text.toString()
+        snapshotFlow { field.text.toString() }.collect {
+            if (it != last) {
+                last = it
+                send(SessionEvent.EditAnswer(index, it))
+            }
+        }
     }
-    LaunchedEffect(answer) { if (field.text.toString() != answer) field.setTextAndPlaceCursorAtEnd(answer) }
     Column(
         Modifier.fillMaxWidth().border(1.dp, Palette.gridLine, shape).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -152,6 +154,7 @@ private fun TaskRow(index: Int, task: EncodeTask, answer: String, mark: Boolean?
                 Modifier.weight(1f).height(34.dp)
                     .border(1.dp, if (mark == false) Palette.invalid else Palette.blockStroke, RoundedCornerShape(4.dp))
                     .padding(horizontal = 10.dp)
+                    .reportsTextFocus()
                     .onPreviewKeyEvent {
                         val enter = it.key == Key.Enter && it.type == KeyEventType.KeyDown
                         if (enter) send(SessionEvent.CheckAnswer(index))

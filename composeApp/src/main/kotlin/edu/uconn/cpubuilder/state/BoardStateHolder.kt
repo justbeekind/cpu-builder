@@ -134,6 +134,18 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
                 commit(current.copy(placements = kept, wires = emptyList(), selection = null, notice = null))
             }
 
+            BoardEvent.ResetLevel -> {
+                if (current.atBaseline) return
+                commit(
+                    current.copy(
+                        placements = current.baseline.placements.associateBy { it.id },
+                        wires = current.baseline.wires,
+                        selection = null,
+                        notice = null,
+                    ),
+                )
+            }
+
             is BoardEvent.Load -> {
                 if (!validate(event.layout)) return
                 commit(
@@ -156,6 +168,7 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
                     selection = null,
                     notice = null,
                     palette = event.palette,
+                    baseline = event.baseline,
                 ).withHistoryFlags()
             }
 

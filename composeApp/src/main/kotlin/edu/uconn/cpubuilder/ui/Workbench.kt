@@ -17,8 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,10 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,26 +44,22 @@ import edu.uconn.cpubuilder.board.Placement
 import edu.uconn.cpubuilder.board.Shapes
 import edu.uconn.cpubuilder.core.circuit.Port
 import edu.uconn.cpubuilder.core.components.Catalog
-import edu.uconn.cpubuilder.state.BoardEvent
-import edu.uconn.cpubuilder.state.BoardState
-import edu.uconn.cpubuilder.state.BoardStateHolder
 import edu.uconn.cpubuilder.game.bench.Verdict
 import edu.uconn.cpubuilder.game.level.Level
 import edu.uconn.cpubuilder.game.level.LevelKind
+import edu.uconn.cpubuilder.state.BoardEvent
+import edu.uconn.cpubuilder.state.BoardState
+import edu.uconn.cpubuilder.state.BoardStateHolder
 import edu.uconn.cpubuilder.state.RUN_SPEEDS
 import edu.uconn.cpubuilder.state.RunEvent
+import edu.uconn.cpubuilder.state.RunState
+import edu.uconn.cpubuilder.state.RunStateHolder
+import edu.uconn.cpubuilder.state.Selection
 import edu.uconn.cpubuilder.state.SessionEvent
 import edu.uconn.cpubuilder.state.SessionHolder
 import edu.uconn.cpubuilder.state.SessionState
 import edu.uconn.cpubuilder.state.encodeSolved
 import edu.uconn.cpubuilder.state.remaining
-import edu.uconn.cpubuilder.ui.levels.EncodePanel
-import edu.uconn.cpubuilder.ui.levels.ContractCard
-import edu.uconn.cpubuilder.ui.levels.ContractPanel
-import edu.uconn.cpubuilder.ui.levels.Results
-import edu.uconn.cpubuilder.state.RunState
-import edu.uconn.cpubuilder.state.RunStateHolder
-import edu.uconn.cpubuilder.state.Selection
 import edu.uconn.cpubuilder.ui.board.Board
 import edu.uconn.cpubuilder.ui.board.PartsList
 import edu.uconn.cpubuilder.ui.board.ViewTransform
@@ -68,6 +68,10 @@ import edu.uconn.cpubuilder.ui.board.formatValue
 import edu.uconn.cpubuilder.ui.board.placementOrigin
 import edu.uconn.cpubuilder.ui.board.portValue
 import edu.uconn.cpubuilder.ui.dock.Dock
+import edu.uconn.cpubuilder.ui.levels.ContractCard
+import edu.uconn.cpubuilder.ui.levels.ContractPanel
+import edu.uconn.cpubuilder.ui.levels.EncodePanel
+import edu.uconn.cpubuilder.ui.levels.Results
 import edu.uconn.cpubuilder.ui.theme.BoardFont
 import edu.uconn.cpubuilder.ui.theme.Palette
 
@@ -86,6 +90,8 @@ object WorkbenchLayout {
     const val RUN = "Run"
     const val SPEED = "Speed"
     const val LOAD = "Load…"
+    const val CLEAR_BOARD = "Clear board"
+    const val RESET_LEVEL = "Reset level"
 
     const val LOAD_MENU_WIDTH = 260
     const val LOAD_MENU_EDGE = 12
@@ -107,14 +113,14 @@ object WorkbenchLayout {
         BarItem("Reset", 60),
         BarItem(CYCLE, 120),
     )
-    private val sandboxRight = controls + listOf(BarItem(LOAD, 80), BarItem("Clear board", 104))
-    private val levelRight = controls + BarItem("Clear board", 104)
+    private val sandboxRight = controls + listOf(BarItem(LOAD, 80), BarItem(CLEAR_BOARD, 104))
+    private val levelRight = controls + BarItem(RESET_LEVEL, 104)
 
     private fun left(levelMode: Boolean) = if (levelMode) levelLeft else sandboxLeft
 
     private fun right(levelMode: Boolean) = if (levelMode) levelRight else sandboxRight
 
-    fun itemWidth(label: String): Dp = (sandboxLeft + levelLeft + sandboxRight).first { it.label == label }.width.dp
+    fun itemWidth(label: String): Dp = (sandboxLeft + levelLeft + sandboxRight + levelRight).first { it.label == label }.width.dp
 
     fun leftButtonCenterX(label: String, levelMode: Boolean = false): Float {
         val items = left(levelMode)
@@ -174,62 +180,84 @@ fun Workbench(
 
     val levelDef = session?.level
     val parts = levelDef?.palette?.map { entry -> Catalog.parts.first { it.name == entry.part } } ?: Catalog.parts
-    Box(modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(Palette.panelBackground)) {
-            TopBar(state, holder, runState, run, ui, levelDef?.title, levelDef?.kind == LevelKind.ENCODE, onBack = { if (level != null) level.onLeave() else onBack() })
-            if (levelDef?.kind == LevelKind.ENCODE) {
-                EncodePanel(levelDef, session, level.session::send, Modifier.weight(1f).fillMaxWidth())
-            } else Row(Modifier.weight(1f).fillMaxWidth()) {
-                PartsList(parts, ui, ::drop, Modifier.width(WorkbenchLayout.partsWidth).fillMaxHeight(), remaining = state::remaining)
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    Board(
-                        holder, state, runState, ui, unit,
-                        Modifier.fillMaxSize().onGloballyPositioned { ui.boardBounds = it.boundsInWindow() },
-                        failed = session?.failedBlocks.orEmpty(),
-                        highlighted = setOfNotNull(levelDef?.table?.block),
-                    )
-                    val banner = runState.wiringErrors.firstOrNull()
-                    if (banner != null) WiringBanner(banner, Modifier.align(Alignment.TopStart))
-                    val chipPadding = Modifier.align(Alignment.TopCenter).padding(top = if (banner != null) 52.dp else 12.dp)
-                    val message = ui.message
-                    if (message != null) {
-                        NoticeChip(message, null, chipPadding)
-                    } else {
-                        state.notice?.let { NoticeChip(it, holder, chipPadding, ui) }
+    CompositionLocalProvider(LocalTextFocus provides { ui.textFocused = it }) {
+        Box(modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().background(Palette.panelBackground)) {
+                TopBar(state, holder, runState, run, ui, levelDef?.title, levelDef?.kind == LevelKind.ENCODE, onBack = { if (level != null) level.onLeave() else onBack() })
+                if (levelDef?.kind == LevelKind.ENCODE) {
+                    EncodePanel(levelDef, session, level.session::send, Modifier.weight(1f).fillMaxWidth())
+                } else Row(Modifier.weight(1f).fillMaxWidth()) {
+                    PartsList(parts, ui, ::drop, Modifier.width(WorkbenchLayout.partsWidth).fillMaxHeight(), remaining = state::remaining)
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        Board(
+                            holder, state, runState, ui, unit,
+                            Modifier.fillMaxSize().clearsFocusOnPress().onGloballyPositioned { ui.boardBounds = it.boundsInWindow() },
+                            failed = session?.failedBlocks.orEmpty(),
+                            highlighted = setOfNotNull(levelDef?.table?.block),
+                        )
+                        val banner = runState.wiringErrors.firstOrNull()
+                        if (banner != null) WiringBanner(banner, Modifier.align(Alignment.TopStart))
+                        val chipPadding = Modifier.align(Alignment.TopCenter).padding(top = if (banner != null) 52.dp else 12.dp)
+                        val message = ui.message
+                        if (message != null) {
+                            NoticeChip(message, null, chipPadding)
+                        } else {
+                            state.notice?.let { NoticeChip(it, holder, chipPadding, ui) }
+                        }
+                        val selected = (state.selection as? Selection.Block)?.let { state.placements[it.id] }
+                        val wide = selected != null && selected.component.inputs.size + selected.component.outputs.size > WIDE_CARD_PORTS
+                        val blockInLeftHalf = selected != null &&
+                            ui.transform(unit).toPx(selected.origin.x + Shapes.of(selected.component).width / 2f, 0f).x < ui.boardBounds.width / 2
+                        InfoCard(
+                            state, runState, selected,
+                            Modifier.align(if (wide && blockInLeftHalf) Alignment.BottomEnd else Alignment.BottomStart).padding(12.dp),
+                        )
                     }
-                    val selected = (state.selection as? Selection.Block)?.let { state.placements[it.id] }
-                    val wide = selected != null && selected.component.inputs.size + selected.component.outputs.size > WIDE_CARD_PORTS
-                    val blockInLeftHalf = selected != null &&
-                        ui.transform(unit).toPx(selected.origin.x + Shapes.of(selected.component).width / 2f, 0f).x < ui.boardBounds.width / 2
-                    InfoCard(
-                        state, runState, selected,
-                        Modifier.align(if (wide && blockInLeftHalf) Alignment.BottomEnd else Alignment.BottomStart).padding(12.dp),
+                    if (levelDef != null) ContractPanel(levelDef, session, level.session::send)
+                }
+                if (levelDef?.kind != LevelKind.ENCODE) {
+                    val testProgram = if (levelDef != null && (levelDef.kind == LevelKind.WIRE || levelDef.kind == LevelKind.TABLE)) {
+                        "Test program: ${levelDef.tests.getOrNull(session.selectedTest)?.name}"
+                    } else {
+                        null
+                    }
+                    Dock(
+                        runState, run::send, editable = testProgram == null, programLabel = testProgram,
+                        starter = levelDef?.takeIf { it.kind == LevelKind.PROGRAM }?.program?.starter,
+                        table = session?.table?.view, onCycleCell = { row, column -> level?.session?.send(SessionEvent.CycleCell(row, column)) },
                     )
                 }
-                if (levelDef != null) ContractPanel(levelDef, session, level.session::send)
             }
-            if (levelDef?.kind != LevelKind.ENCODE) {
-                val testProgram = if (levelDef != null && (levelDef.kind == LevelKind.WIRE || levelDef.kind == LevelKind.TABLE)) {
-                    "Test program: ${levelDef.tests.getOrNull(session.selectedTest)?.name}"
-                } else {
-                    null
-                }
-                Dock(
-                    runState, run::send, editable = testProgram == null, programLabel = testProgram,
-                    table = session?.table?.view, onCycleCell = { row, column -> level?.session?.send(SessionEvent.CycleCell(row, column)) },
+            runState.notice?.let {
+                NoticeChip(it, null, Modifier.align(Alignment.TopCenter).padding(top = WorkbenchLayout.topBarHeight + 8.dp))
+            }
+            session?.saveNotice?.let {
+                val bottom = if (levelDef?.kind == LevelKind.ENCODE) 12.dp else WorkbenchLayout.dockHeight + 12.dp
+                NoticeChip(it, null, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))
+            }
+            if (levelDef != null) LevelOverlays(levelDef, session, level)
+            if (levelDef == null && ui.loadMenuOpen) {
+                LoadMenu(
+                    onPick = { layout ->
+                        ui.loadMenuOpen = false
+                        holder.send(BoardEvent.Load(layout))
+                        ui.apply(fitPlacements(layout.placements, ui.boardBounds.size, unit) ?: ViewTransform(unit = unit))
+                    },
+                    onClose = { ui.loadMenuOpen = false },
                 )
             }
         }
-        if (levelDef != null) LevelOverlays(levelDef, session, level)
-        if (levelDef == null && ui.loadMenuOpen) {
-            LoadMenu(
-                onPick = { layout ->
-                    ui.loadMenuOpen = false
-                    holder.send(BoardEvent.Load(layout))
-                    ui.apply(fitPlacements(layout.placements, ui.boardBounds.size, unit) ?: ViewTransform(unit = unit))
-                },
-                onClose = { ui.loadMenuOpen = false },
-            )
+    }
+}
+
+@Composable
+private fun Modifier.clearsFocusOnPress(): Modifier {
+    val focus = LocalFocusManager.current
+    return pointerInput(focus) {
+        awaitPointerEventScope {
+            while (true) {
+                if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) focus.clearFocus()
+            }
         }
     }
 }
@@ -295,8 +323,12 @@ private fun TopBar(
         if (!inLevel) {
             BarButton(WorkbenchLayout.LOAD, WorkbenchLayout.LOAD, true) { ui.loadMenuOpen = !ui.loadMenuOpen }
         }
-        BarButton("Clear board", "Clear board", state.placements.isNotEmpty() || state.wires.isNotEmpty()) {
-            holder.send(BoardEvent.Clear)
+        if (inLevel) {
+            BarButton(WorkbenchLayout.RESET_LEVEL, "Reset level", !state.atBaseline) { holder.send(BoardEvent.ResetLevel) }
+        } else {
+            BarButton(WorkbenchLayout.CLEAR_BOARD, "Clear board", state.placements.isNotEmpty() || state.wires.isNotEmpty()) {
+                holder.send(BoardEvent.Clear)
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package edu.uconn.cpubuilder.state
 
 import edu.uconn.cpubuilder.board.BoardLayout
 import edu.uconn.cpubuilder.board.Placement
+import edu.uconn.cpubuilder.core.circuit.Circuit
 import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.core.components.DataMemory
 import edu.uconn.cpubuilder.core.components.Pc
@@ -31,7 +32,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** One play of a level (or the sandbox, when [level] is null): loads and saves the board, runs the tests, keeps the verdict. */
+const val SAVE_DELAY_MS = 500L
+
+const val SAVE_FAILED_NOTICE = "Could not save your progress: the save file could not be written."
+
+/**
+ * One play of a level (or the sandbox, when [level] is null): loads the board, saves it a moment after each edit
+ * ([delay] waits that long and is replaced in tests), runs the tests, keeps the verdict.
+ */
 class SessionHolder(
     private val level: Level?,
     private val board: BoardStateHolder,
@@ -39,13 +47,19 @@ class SessionHolder(
     private val saves: SaveStore,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val delay: suspend (Long) -> Unit = DEFAULT_TICK,
 ) {
-    private data class EditKey(val placements: Map<String, Placement>, val wires: List<Wire>, val source: String)
+    /** What the player can edit that changes the circuit's behaviour; a verdict is only valid for one key. */
+    private data class EditKey(val circuit: Circuit, val source: String?)
+
+    private data class SaveKey(val placements: Map<String, Placement>, val wires: List<Wire>, val source: String?)
 
     private val saveLock = Mutex()
-    private val jobs = mutableListOf<Job>()
+    private var saveJob: Job? = null
+    private var testJob: Job? = null
     private var verdictKey: EditKey? = null
-    private var ownChange = false
+    private var savedKey: SaveKey? = null
+    private var saveWarned = false
 
     private val tableBlock = level?.table?.block
     private val progress = level?.let { saves.load().levels[it.id] }
@@ -68,14 +82,16 @@ class SessionHolder(
 
     init {
         if (level != null) {
+            val start = level.toBoardLayout().withTable(level, null)
             val layout = (progress?.board?.toBoardLayout(level) ?: level.toBoardLayout()).withTable(level, progress?.table)
-            board.send(BoardEvent.Open(layout, level.paletteCounts()))
+            board.send(BoardEvent.Open(layout, level.paletteCounts(), baseline = start))
             if (level.kind == LevelKind.PROGRAM) {
                 run.send(RunEvent.LoadProgram(progress?.program ?: level.program!!.starter))
             }
             loadTest(0)
-            scope.launch { board.state.collect { syncTable(); clearIfEdited() } }
-            scope.launch { run.state.collect { clearIfEdited() } }
+            savedKey = saveKey()
+            scope.launch { board.state.collect { onEdited(); syncTable() } }
+            scope.launch { run.state.collect { onEdited() } }
         }
     }
 
@@ -98,21 +114,31 @@ class SessionHolder(
         mutableState.update { it.copy(table = table) }
     }
 
-    private fun editKey() = EditKey(board.state.value.placements, board.state.value.wires, run.state.value.source)
+    private val editsProgram = level?.kind == LevelKind.PROGRAM
 
-    private fun clearIfEdited() {
-        if (ownChange || mutableState.value.verdict == null || verdictKey == editKey()) return
-        mutableState.update { it.copy(verdict = null, failedBlocks = emptySet()) }
+    private fun editKey() = EditKey(board.state.value.toCircuit(), run.state.value.source.takeIf { editsProgram })
+
+    private fun saveKey() = SaveKey(board.state.value.placements, board.state.value.wires, run.state.value.source.takeIf { editsProgram })
+
+    private fun onEdited() {
+        if (mutableState.value.verdict != null && verdictKey != editKey()) {
+            mutableState.update { it.copy(verdict = null, verdictText = null, failedBlocks = emptySet()) }
+        }
+        val key = saveKey()
+        if (key == savedKey) return
+        savedKey = key
+        saveJob?.cancel()
+        saveJob = scope.launch {
+            delay(SAVE_DELAY_MS)
+            write(null)
+        }
     }
 
     private fun loadTest(index: Int) {
         val level = level ?: return
         val test = level.tests.getOrNull(index) ?: return
-        ownChange = true
         run.send(RunEvent.SetStart(test.startState()))
         if (level.kind != LevelKind.PROGRAM) run.send(RunEvent.LoadProgram(test.program))
-        ownChange = false
-        if (mutableState.value.verdict != null) verdictKey = editKey()
     }
 
     fun send(event: SessionEvent) {
@@ -143,13 +169,19 @@ class SessionHolder(
             }
             SessionEvent.Leave -> {
                 run.send(RunEvent.Run(false))
-                if (level != null) jobs += scope.launch { write(null) }
+                if (level != null) flush()
             }
         }
     }
 
+    /** Writes the board now instead of when the delay ends. */
+    private fun flush() {
+        saveJob?.cancel()
+        saveJob = scope.launch { write(null) }
+    }
+
     /** Suspends until every save started so far has been written. */
-    suspend fun awaitSaved() = jobs.toList().joinAll()
+    suspend fun awaitSaved() = listOfNotNull(testJob, saveJob).joinAll()
 
     private fun checkAnswer(index: Int) {
         val level = level ?: return
@@ -158,25 +190,26 @@ class SessionHolder(
         mutableState.update { it.copy(answerMarks = it.answerMarks.with(index, correct)) }
         if (mutableState.value.encodeSolved) {
             mutableState.update { it.copy(completed = true) }
-            jobs += scope.launch { write(null, completed = true) }
+            saveJob?.cancel()
+            saveJob = scope.launch { write(null, completed = true) }
         }
     }
 
     private fun runTests() {
         val level = level ?: return
-        mutableState.update { it.copy(verdict = null, failedBlocks = emptySet()) }
+        mutableState.update { it.copy(verdict = null, verdictText = null, failedBlocks = emptySet()) }
+        flush()
         val key = editKey()
         val circuit = board.state.value.toCircuit()
         val source = run.state.value.source
-        jobs += scope.launch {
+        testJob = scope.launch {
             val verdict = withContext(io) { TestBench.run(level, circuit, source) }
             if (editKey() != key) return@launch
             show(verdict, level)
             if (verdict is Verdict.Pass) {
+                saveJob?.cancel()
                 val progress = write(verdict.score)
                 mutableState.update { it.copy(completed = true, best = progress.best) }
-            } else {
-                write(null)
             }
         }
     }
@@ -191,7 +224,7 @@ class SessionHolder(
             failed = blocksFor(verdict.difference)
         }
         verdictKey = editKey()
-        mutableState.update { it.copy(verdict = verdict, failedBlocks = failed) }
+        mutableState.update { it.copy(verdict = verdict, verdictText = describe(verdict, level), failedBlocks = failed) }
     }
 
     private fun blocksFor(difference: Difference): Set<String> {
@@ -217,7 +250,13 @@ class SessionHolder(
                     program = if (level.kind == LevelKind.PROGRAM) run.state.value.source else null,
                     table = currentTable()?.saved(),
                 )
-                saves.save(SaveFile(file.levels + (level.id to progress)))
+                val saved = saves.save(SaveFile(file.levels + (level.id to progress)))
+                if (!saved && !saveWarned) {
+                    saveWarned = true
+                    mutableState.update { it.copy(saveNotice = SAVE_FAILED_NOTICE) }
+                } else if (saved) {
+                    mutableState.update { it.copy(saveNotice = null) }
+                }
                 progress
             }
         }

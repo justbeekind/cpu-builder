@@ -29,7 +29,7 @@ class CircuitRun(
     private val simulator = Simulator(circuit)
     val pipeline: PipelineStatus = pipelineStatus(circuit)
     private val tracker = PipelineTracker(circuit, program)
-    private val evaluated = mutableListOf<Cycle>()
+    private lateinit var latestNext: CircuitState
     private val cycles = mutableListOf<TraceCycle>()
     private val end = program.baseAddress + 4 * program.words.size
 
@@ -48,12 +48,12 @@ class CircuitRun(
             before.stages?.let { tracker.next(it, before.values, before.machine.pc, machine.pc) }
         }
         val cycle = simulator.cycle(state)
-        evaluated += cycle
+        latestNext = cycle.next
         cycles += TraceCycle(state, cycle.values, machine, stages)
     }
 
     operator fun get(index: Int): TraceCycle {
-        while (cycles.size <= index) evaluate(evaluated.last().next)
+        while (cycles.size <= index) evaluate(latestNext)
         return cycles[index]
     }
 

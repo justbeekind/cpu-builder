@@ -110,6 +110,17 @@ fun LevelSelect(state: AppState, onOpen: (String) -> Unit, onSandbox: () -> Unit
                         }
                     }
                 }
+                if (state.problems.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = LevelSelectLayout.PAD.dp, vertical = LevelSelectLayout.PAD.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text("Some levels could not be loaded:", color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 12.sp)
+                        for (problem in state.problems) {
+                            Text(problem, color = Palette.secondaryText.copy(alpha = 0.7f), fontFamily = BoardFont, fontSize = 11.sp)
+                        }
+                    }
+                }
             }
         }
     }

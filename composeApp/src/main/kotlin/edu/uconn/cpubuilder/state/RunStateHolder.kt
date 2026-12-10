@@ -9,6 +9,7 @@ import edu.uconn.cpubuilder.core.circuit.CircuitError
 import edu.uconn.cpubuilder.core.cpu.CpuState
 import edu.uconn.cpubuilder.core.machine.CircuitRun
 import edu.uconn.cpubuilder.core.machine.MachineView
+import edu.uconn.cpubuilder.core.machine.PipelineStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,6 +42,7 @@ class RunStateHolder(
     private var running = false
     private var speed = 4
     private var autoRun: Job? = null
+    private var notice: String? = null
 
     private val mutableState = MutableStateFlow(snapshot())
     val state: StateFlow<RunState> = mutableState
@@ -71,6 +73,7 @@ class RunStateHolder(
         autoRun?.cancel()
         autoRun = null
         running = false
+        notice = null
     }
 
     private fun restart(next: Circuit) {
@@ -86,6 +89,7 @@ class RunStateHolder(
     private fun snapshot(): RunState {
         val run = run
         val current = run?.get(cycle)
+        val windowStart = maxOf(0, cycle + 1 - DIAGRAM_WINDOW)
         return RunState(
             source = source,
             programVersion = programVersion,
@@ -100,7 +104,10 @@ class RunStateHolder(
             halted = run?.isHalted(cycle) ?: false,
             running = running,
             speed = speed,
-            stages = run?.computed?.take(cycle + 1)?.mapNotNull { it.stages }.orEmpty(),
+            stages = run?.computed?.subList(windowStart, cycle + 1)?.mapNotNull { it.stages }.orEmpty(),
+            stagesFrom = windowStart,
+            pipeline = run?.pipeline ?: PipelineStatus.None,
+            notice = notice,
         )
     }
 
@@ -167,13 +174,19 @@ class RunStateHolder(
     private fun startRunning() {
         val run = run ?: return
         if (running || run.isHalted(cycle) || run[cycle].machine.pc == null) return
+        val limit = cycle + RUN_LIMIT
         running = true
+        notice = null
         publish()
         autoRun = scope.launch {
             while (true) {
                 tick(1000L / speed)
                 step()
                 if (run.isHalted(cycle) || run[cycle].machine.pc == null) break
+                if (cycle >= limit) {
+                    notice = RUN_LIMIT_NOTICE
+                    break
+                }
             }
             running = false
             autoRun = null

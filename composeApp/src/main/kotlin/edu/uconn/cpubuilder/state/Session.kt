@@ -13,6 +13,8 @@ data class SessionState(
     val selectedTest: Int,
     /** Result of the last run of the tests; null before the first run or after an edit. */
     val verdict: Verdict?,
+    /** [verdict] in plain language, worked out once when it arrives. */
+    val verdictText: String? = null,
     /** Placement ids to ring in red for the current failure. */
     val failedBlocks: Set<String>,
     val hintsShown: Int,
@@ -24,6 +26,8 @@ data class SessionState(
     val answers: List<String> = emptyList(),
     /** Per task: true correct, false wrong, null not checked since the last edit. */
     val answerMarks: List<Boolean?> = emptyList(),
+    /** Set once per play when the save file could not be written. */
+    val saveNotice: String? = null,
 )
 
 /** Every task of an ENCODE level is answered correctly. */
@@ -41,7 +45,7 @@ sealed interface SessionEvent {
     data class EditAnswer(val index: Int, val text: String) : SessionEvent
     data class CheckAnswer(val index: Int) : SessionEvent
 
-    /** Save and stop running. */
+    /** Save right away and stop running. */
     data object Leave : SessionEvent
 }
 

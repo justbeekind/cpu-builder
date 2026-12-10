@@ -17,7 +17,6 @@ import edu.uconn.cpubuilder.state.BoardStateHolder
 import edu.uconn.cpubuilder.state.DEFAULT_TICK
 import edu.uconn.cpubuilder.state.RunStateHolder
 import edu.uconn.cpubuilder.state.Screen
-import edu.uconn.cpubuilder.state.SessionEvent
 import edu.uconn.cpubuilder.state.SessionHolder
 import edu.uconn.cpubuilder.ui.KeyRouter
 import edu.uconn.cpubuilder.ui.LevelMode
@@ -25,6 +24,7 @@ import edu.uconn.cpubuilder.ui.Workbench
 import edu.uconn.cpubuilder.ui.WorkbenchUi
 import edu.uconn.cpubuilder.ui.Workspace
 import edu.uconn.cpubuilder.ui.handleShortcut
+import edu.uconn.cpubuilder.ui.saveAndWait
 import edu.uconn.cpubuilder.ui.levels.LevelSelect
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -114,8 +114,7 @@ private fun LevelScreen(
 
     fun leaveThen(next: () -> Unit) {
         levelScope.launch {
-            session.send(SessionEvent.Leave)
-            session.awaitSaved()
+            workspace.saveAndWait()
             next()
         }
     }

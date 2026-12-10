@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import edu.uconn.cpubuilder.core.machine.PipelineStatus
 import edu.uconn.cpubuilder.state.RunEvent
 import edu.uconn.cpubuilder.state.RunState
 import edu.uconn.cpubuilder.state.TableView
@@ -48,9 +49,11 @@ fun Dock(
     /** A control table to fill in; it gets the first tab. */
     table: TableView? = null,
     onCycleCell: (row: Int, column: Int) -> Unit = { _, _ -> },
+    /** The level's starting program; the editor then offers "Reset program". */
+    starter: String? = null,
 ) {
     val tabs = DockTab.entries.filter {
-        (it != DockTab.TABLE || table != null) && (it != DockTab.PIPELINE || run.stages.isNotEmpty())
+        (it != DockTab.TABLE || table != null) && (it != DockTab.PIPELINE || run.stages.isNotEmpty() || run.pipeline is PipelineStatus.Incomplete)
     }
     var selected by remember { mutableStateOf(tabs.first()) }
     val tab = if (selected in tabs) selected else tabs.first()
@@ -78,7 +81,7 @@ fun Dock(
         Box(Modifier.fillMaxSize().padding(10.dp)) {
             when (tab) {
                 DockTab.TABLE -> if (table != null) ControlTableTab(table, onCycleCell)
-                DockTab.PROGRAM -> ProgramTab(run, send, editable, programLabel)
+                DockTab.PROGRAM -> ProgramTab(run, send, editable, programLabel, starter)
                 DockTab.REGISTERS -> RegistersTab(run)
                 DockTab.PIPELINE -> PipelineTab(run)
             }

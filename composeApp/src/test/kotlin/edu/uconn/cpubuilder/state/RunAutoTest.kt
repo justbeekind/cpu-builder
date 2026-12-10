@@ -1,6 +1,7 @@
 package edu.uconn.cpubuilder.state
 
 import edu.uconn.cpubuilder.board.lectureDatapathLayout
+import edu.uconn.cpubuilder.board.pipelinedDatapathLayout
 import edu.uconn.cpubuilder.core.asm.AssemblyResult
 import edu.uconn.cpubuilder.core.asm.assemble
 import edu.uconn.cpubuilder.core.cpu.CpuState
@@ -117,5 +118,47 @@ class RunAutoTest {
         val run = holder { }
         run.send(RunEvent.Run(true))
         assertFalse(run.state.value.running)
+    }
+
+    private val endless = "loop: beq x0, x0, loop"
+
+    @Test
+    fun `an endless loop stops at the cycle limit with a notice`() {
+        val run = holder { }
+        run.send(RunEvent.LoadProgram(endless))
+        run.send(RunEvent.Run(true))
+        assertEquals(RUN_LIMIT, run.state.value.cycle)
+        assertFalse(run.state.value.running)
+        assertFalse(run.state.value.halted)
+        assertEquals("Stopped after 2000 cycles. The program has not finished.", run.state.value.notice)
+        run.send(RunEvent.Step)
+        assertEquals(RUN_LIMIT + 1, run.state.value.cycle)
+    }
+
+    @Test
+    fun `the limit counts from where run was pressed and the notice goes away on the next run`() {
+        val run = holder { }
+        run.send(RunEvent.LoadProgram(endless))
+        run.send(RunEvent.GoTo(50))
+        run.send(RunEvent.Run(true))
+        assertEquals(50 + RUN_LIMIT, run.state.value.cycle)
+        run.send(RunEvent.Run(true))
+        assertEquals(50 + 2 * RUN_LIMIT, run.state.value.cycle)
+        run.send(RunEvent.Reset)
+        assertEquals(null, run.state.value.notice)
+    }
+
+    @Test
+    fun `the stages kept for the diagram are a window that ends at the current cycle`() {
+        val pipeline = BoardStateHolder().also { it.send(BoardEvent.Load(pipelinedDatapathLayout())) }
+        val run = RunStateHolder(pipeline.state, CoroutineScope(Dispatchers.Unconfined), initialSource = endless, tick = { })
+        run.send(RunEvent.Run(true))
+        val state = run.state.value
+        assertEquals(RUN_LIMIT, state.cycle)
+        assertEquals(DIAGRAM_WINDOW, state.stages.size)
+        assertEquals(RUN_LIMIT + 1 - DIAGRAM_WINDOW, state.stagesFrom)
+        run.send(RunEvent.GoTo(10))
+        assertEquals(11, run.state.value.stages.size)
+        assertEquals(0, run.state.value.stagesFrom)
     }
 }

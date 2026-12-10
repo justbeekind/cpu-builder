@@ -13,6 +13,7 @@ import edu.uconn.cpubuilder.core.machine.Slot
 import edu.uconn.cpubuilder.core.machine.StageView
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
 class PipelineDiagramTest {
@@ -129,5 +130,40 @@ class PipelineDiagramTest {
         val view = StageView(listOf(Slot(0, 0), Slot(1, 4), null, null, null))
         assertEquals("add x1, x1, x2", pipelineDiagram(listOf(view), source).rows[0].label)
         assertEquals("beq x0, x0, loop", pipelineDiagram(listOf(view), source).rows[1].label)
+    }
+
+    @Test
+    fun `the window keeps the last 40 cycles with their true numbers`() {
+        val loop = program("loop: beq x0, x0, loop\nadd x1, x1, x1")
+        val run = CircuitRun(forwardingDatapath(), loop, CpuState.initial())
+        val stages = (0 until 100).map { run[it].stages!! }
+        val whole = pipelineDiagram(stages, loop, window = 1000)
+        val window = pipelineDiagram(stages, loop)
+        assertEquals(100, whole.cycles)
+        assertEquals(DIAGRAM_WINDOW, window.cycles)
+        assertEquals(60, window.firstCycle)
+        assertTrue(window.rows.all { it.cells.size == DIAGRAM_WINDOW })
+        val inside = window.rows.filter { row -> whole.rows.first { it.sequence == row.sequence }.cells.take(60).all { it.isEmpty() } }
+        assertTrue(inside.size > 10)
+        for (row in inside) {
+            assertEquals(whole.rows.first { it.sequence == row.sequence }.cells.drop(60), row.cells)
+        }
+        assertTrue(window.rows.size < whole.rows.size)
+    }
+
+    @Test
+    fun `an instruction still in flight at the window start begins with its stage there`() {
+        val source = program("add x1, x1, x1\nadd x2, x2, x2\nadd x3, x3, x3")
+        val stages = listOf(
+            StageView(listOf(Slot(0, 0), null, null, null, null)),
+            StageView(listOf(Slot(1, 4), Slot(0, 0), null, null, null)),
+            StageView(listOf(Slot(2, 8), Slot(1, 4), Slot(0, 0), null, null)),
+        )
+        val result = pipelineDiagram(stages, source, firstCycle = 5, window = 2)
+        assertEquals(6, result.firstCycle)
+        assertEquals(listOf(0, 1, 2), result.rows.map { it.sequence })
+        assertEquals(listOf("ID", "EX"), result.rows[0].cells)
+        assertEquals(listOf("IF", "ID"), result.rows[1].cells)
+        assertEquals(listOf("", "IF"), result.rows[2].cells)
     }
 }
