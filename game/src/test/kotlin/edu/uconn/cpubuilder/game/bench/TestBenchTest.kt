@@ -13,10 +13,12 @@ import edu.uconn.cpubuilder.core.components.ControlRow
 import edu.uconn.cpubuilder.core.components.MainControl
 import edu.uconn.cpubuilder.core.components.PipelineRegister
 import edu.uconn.cpubuilder.core.components.SingleCycle
+import edu.uconn.cpubuilder.core.components.Stage
 import edu.uconn.cpubuilder.core.components.forwardingDatapath
 import edu.uconn.cpubuilder.core.components.pipelinedDatapath
 import edu.uconn.cpubuilder.core.components.singleCycleDatapath
 import edu.uconn.cpubuilder.core.cpu.ReferenceCpu
+import edu.uconn.cpubuilder.core.machine.PipelineStatus
 import edu.uconn.cpubuilder.game.level.Compare
 import edu.uconn.cpubuilder.game.level.Level
 import edu.uconn.cpubuilder.game.level.LevelKind
@@ -293,23 +295,26 @@ class PipelinedBenchTest {
     private fun without(circuit: Circuit, id: String) =
         Circuit(circuit.components - id, circuit.wires.filter { id !in listOf(it.from.component, it.to.component) })
 
+    private fun incomplete(missing: List<Stage> = emptyList(), duplicated: List<Stage> = emptyList()) =
+        Verdict.IncompletePipeline(PipelineStatus.Incomplete(missing, duplicated))
+
     @Test
     fun `a pipeline without MEM-WB is incomplete instead of being judged as single-cycle`() {
         val verdict = TestBench.run(level, without(forwardingDatapath(), "memWb"))
-        assertEquals(Verdict.IncompletePipeline(missing = listOf("MEM/WB"), duplicated = emptyList()), verdict)
+        assertEquals(incomplete(missing = listOf(Stage.MEM_WB)), verdict)
     }
 
     @Test
     fun `a second IF-ID register is reported as duplicated`() {
         val full = forwardingDatapath()
         val circuit = Circuit(full.components + ("ifId2" to PipelineRegister.ifId()), full.wires)
-        assertEquals(Verdict.IncompletePipeline(missing = emptyList(), duplicated = listOf("IF/ID")), TestBench.run(level, circuit))
+        assertEquals(incomplete(duplicated = listOf(Stage.IF_ID)), TestBench.run(level, circuit))
     }
 
     @Test
     fun `an incomplete pipeline is reported for table and program levels too`() {
         val broken = without(forwardingDatapath(), "exMem")
-        val expected = Verdict.IncompletePipeline(missing = listOf("EX/MEM"), duplicated = emptyList())
+        val expected = incomplete(missing = listOf(Stage.EX_MEM))
         assertEquals(expected, TestBench.run(level.copy(kind = LevelKind.TABLE), broken))
         val sum = LevelLoader.loadAll().first { it.id == "3-4-sum-array" }
         assertEquals(expected, TestBench.run(sum, broken, sum.program!!.solution))

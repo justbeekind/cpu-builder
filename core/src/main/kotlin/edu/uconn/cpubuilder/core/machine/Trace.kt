@@ -28,7 +28,7 @@ class CircuitRun(
 ) {
     private val simulator = Simulator(circuit)
     val pipeline: PipelineStatus = pipelineStatus(circuit)
-    private val tracker = PipelineTracker(circuit, program)
+    private val tracker = (pipeline as? PipelineStatus.Complete)?.let { PipelineTracker(circuit, program, it.registers) }
     private lateinit var latestNext: CircuitState
     private val cycles = mutableListOf<TraceCycle>()
     private val end = program.baseAddress + 4 * program.words.size
@@ -42,10 +42,9 @@ class CircuitRun(
     private fun evaluate(state: CircuitState) {
         val machine = machineView(circuit, state)
         val before = cycles.lastOrNull()
-        val stages = if (before == null) {
-            tracker.first(machine.pc)
-        } else {
-            before.stages?.let { tracker.next(it, before.values, before.machine.pc, machine.pc) }
+        val stages = tracker?.let { tracker ->
+            val previous = before?.stages ?: return@let tracker.first(machine.pc)
+            tracker.next(previous, before.values, before.machine.pc, machine.pc)
         }
         val cycle = simulator.cycle(state)
         latestNext = cycle.next
@@ -66,7 +65,7 @@ class CircuitRun(
         val pc = cycle.machine.pc
         return when (pipeline) {
             PipelineStatus.None -> pc == end
-            PipelineStatus.Complete -> pc != null && !program.holds(pc) && cycle.stages!!.isEmpty
+            is PipelineStatus.Complete -> pc != null && !program.holds(pc) && cycle.stages?.isEmpty == true
             is PipelineStatus.Incomplete -> false
         }
     }

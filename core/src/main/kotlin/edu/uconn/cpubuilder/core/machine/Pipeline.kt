@@ -27,47 +27,43 @@ sealed interface PipelineStatus {
     /** No pipeline registers on the board. */
     data object None : PipelineStatus
 
-    /** Exactly one register per stage. */
-    data object Complete : PipelineStatus
+    /** Exactly one register per stage; [registers] maps each stage to that register's component id. */
+    data class Complete(val registers: Map<Stage, String>) : PipelineStatus
 
     data class Incomplete(val missing: List<Stage>, val duplicated: List<Stage>) : PipelineStatus
 }
 
 fun pipelineStatus(circuit: Circuit): PipelineStatus {
-    val counts = Stage.entries.associateWith { stage ->
-        circuit.components.values.count { it is PipelineRegister && it.stage == stage }
+    val found = Stage.entries.associateWith { stage ->
+        circuit.components.filterValues { it is PipelineRegister && it.stage == stage }.keys
     }
     return when {
-        counts.values.all { it == 0 } -> PipelineStatus.None
-        counts.values.all { it == 1 } -> PipelineStatus.Complete
+        found.values.all { it.isEmpty() } -> PipelineStatus.None
+        found.values.all { it.size == 1 } -> PipelineStatus.Complete(found.mapValues { it.value.single() })
         else -> PipelineStatus.Incomplete(
-            missing = counts.filterValues { it == 0 }.keys.toList(),
-            duplicated = counts.filterValues { it > 1 }.keys.toList(),
+            missing = found.filterValues { it.isEmpty() }.keys.toList(),
+            duplicated = found.filterValues { it.size > 1 }.keys.toList(),
         )
     }
 }
 
 /**
- * Follows instructions through a circuit that has exactly one pipeline register per stage boundary.
+ * Follows instructions through a complete pipeline, whose one register per stage boundary is in [registers].
  * It watches the PC and each register's Write and Flush inputs; it does not look at the data.
  */
-internal class PipelineTracker(private val circuit: Circuit, private val program: Program) {
-    private val registers: Map<Stage, String>? = Stage.entries
-        .associateWith { stage ->
-            circuit.components.filterValues { it is PipelineRegister && it.stage == stage }.keys.singleOrNull()
-        }
-        .takeIf { found -> found.values.all { it != null } }
-        ?.mapValues { it.value!! }
-
+internal class PipelineTracker(
+    private val circuit: Circuit,
+    private val program: Program,
+    private val registers: Map<Stage, String>,
+) {
     private var fetched = 0
 
     private fun fetch(pc: Int?): Slot? = pc?.takeIf(program::holds)?.let { Slot(fetched++, it) }
 
-    fun first(pc: Int?): StageView? = registers?.let { StageView(listOf(fetch(pc), null, null, null, null)) }
+    fun first(pc: Int?) = StageView(listOf(fetch(pc), null, null, null, null))
 
     /** The stages one clock edge after [previous], given that cycle's settled [values]. */
     fun next(previous: StageView, values: Map<PortRef, Int>, pcBefore: Int?, pcAfter: Int?): StageView {
-        val registers = registers!!
         fun input(stage: Stage, port: String) =
             circuit.driverOf(PortRef(registers.getValue(stage), port))?.let(values::get)?.and(1)
 

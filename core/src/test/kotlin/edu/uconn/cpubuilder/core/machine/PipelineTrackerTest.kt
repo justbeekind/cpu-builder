@@ -43,12 +43,14 @@ class PipelineTrackerTest {
         PortRef("exMemFlush", "Out") to exMemFlush,
     )
 
+    private fun tracker() = PipelineTracker(circuit, program, (pipelineStatus(circuit) as PipelineStatus.Complete).registers)
+
     private fun StageView.addresses() = slots.map { it?.address }
 
     @Test
     fun instructionsAdvanceOneStagePerCycle() {
-        val tracker = PipelineTracker(circuit, program)
-        var view = tracker.first(0)!!
+        val tracker = tracker()
+        var view = tracker.first(0)
         assertEquals(listOf<Int?>(0, null, null, null, null), view.addresses())
         view = tracker.next(view, signals(), 0, 4)
         view = tracker.next(view, signals(), 4, 8)
@@ -57,8 +59,8 @@ class PipelineTrackerTest {
 
     @Test
     fun aStallHoldsIfAndIdAndPutsABubbleInEx() {
-        val tracker = PipelineTracker(circuit, program)
-        var view = tracker.first(0)!!
+        val tracker = tracker()
+        var view = tracker.first(0)
         view = tracker.next(view, signals(), 0, 4)
         view = tracker.next(view, signals(), 4, 8)
         val stalledFetch = view.slots[0]
@@ -72,8 +74,8 @@ class PipelineTrackerTest {
 
     @Test
     fun aFlushEmptiesTheStagesBehindATakenBranch() {
-        val tracker = PipelineTracker(circuit, program)
-        var view = tracker.first(0)!!
+        val tracker = tracker()
+        var view = tracker.first(0)
         view = tracker.next(view, signals(), 0, 4)
         view = tracker.next(view, signals(), 4, 8)
         view = tracker.next(view, signals(), 8, 12)
@@ -85,8 +87,8 @@ class PipelineTrackerTest {
 
     @Test
     fun fetchingOutsideTheProgramLeavesIfEmptyAndTheSameAddressTwiceIsTwoSlots() {
-        val tracker = PipelineTracker(circuit, program)
-        var view = tracker.first(0)!!
+        val tracker = tracker()
+        var view = tracker.first(0)
         view = tracker.next(view, signals(), 0, 0)
         assertEquals(listOf<Int?>(0, 0, null, null, null), view.addresses())
         assertEquals(listOf(1, 0), view.slots.take(2).map { it!!.sequence })
@@ -97,9 +99,10 @@ class PipelineTrackerTest {
 
     @Test
     fun onlyACircuitWithAllFourRegistersIsTracked() {
-        assertNull(PipelineTracker(singleCycleDatapath(), program).first(0))
-        assertEquals(listOf<Int?>(0, null, null, null, null), PipelineTracker(pipelinedDatapath(), program).first(0)!!.addresses())
-        val missingOne = Circuit(circuit.components - "memWb", circuit.wires)
-        assertNull(PipelineTracker(missingOne, program).first(0))
+        assertNull(CircuitRun(singleCycleDatapath(), program)[0].stages)
+        assertEquals(listOf<Int?>(0, null, null, null, null), CircuitRun(pipelinedDatapath(), program)[0].stages!!.addresses())
+        val full = pipelinedDatapath()
+        val missingOne = Circuit(full.components - "memWb", full.wires.filter { "memWb" !in listOf(it.from.component, it.to.component) })
+        assertNull(CircuitRun(missingOne, program)[0].stages)
     }
 }

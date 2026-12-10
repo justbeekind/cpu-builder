@@ -12,6 +12,7 @@ import edu.uconn.cpubuilder.core.components.singleCycleDatapath
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -22,8 +23,8 @@ class PipelineStatusTest {
     @Test
     fun `the datapaths report their pipeline`() {
         assertEquals(PipelineStatus.None, CircuitRun(singleCycleDatapath(), program).pipeline)
-        assertEquals(PipelineStatus.Complete, CircuitRun(pipelinedDatapath(), program).pipeline)
-        assertEquals(PipelineStatus.Complete, CircuitRun(forwardingDatapath(), program).pipeline)
+        assertIs<PipelineStatus.Complete>(CircuitRun(pipelinedDatapath(), program).pipeline)
+        assertIs<PipelineStatus.Complete>(CircuitRun(forwardingDatapath(), program).pipeline)
     }
 
     @Test

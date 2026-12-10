@@ -60,7 +60,7 @@ sealed interface Verdict {
     data class TooManyParts(val limit: Int, val actual: Int) : Verdict
 
     /** The board has some but not exactly one of each pipeline register; the lists hold stage labels such as "IF/ID". */
-    data class IncompletePipeline(val missing: List<String>, val duplicated: List<String>) : Verdict
+    data class IncompletePipeline(val status: PipelineStatus.Incomplete) : Verdict
 }
 
 /** Runs a level's tests on a single-cycle or pipelined circuit and judges the result against the reference CPU. Levels must already pass `LevelLoader.validate`. */
@@ -73,9 +73,7 @@ object TestBench {
             level.limits.maxParts?.let { if (circuit.components.size > it) return Verdict.TooManyParts(it, circuit.components.size) }
         }
         val pipeline = pipelineStatus(circuit)
-        if (pipeline is PipelineStatus.Incomplete) {
-            return Verdict.IncompletePipeline(pipeline.missing.map { it.label }, pipeline.duplicated.map { it.label })
-        }
+        if (pipeline is PipelineStatus.Incomplete) return Verdict.IncompletePipeline(pipeline)
         return when (level.kind) {
             LevelKind.PROGRAM -> runProgram(level, circuit, playerProgram)
             else -> runInstructionByInstruction(level, circuit, pipeline)
@@ -115,7 +113,7 @@ private fun runInstructionByInstruction(level: Level, circuit: Circuit, pipeline
         val start = test.startState()
         val reference = ReferenceCpu.run(program, start, level.limits.maxCycles).states
         val run = CircuitRun(circuit, program, start)
-        if (pipeline == PipelineStatus.Complete) {
+        if (pipeline is PipelineStatus.Complete) {
             val compare = level.compare - Compare.PC
             missingPart(run[0].machine, compare)?.let { return Verdict.Fail(test.name, 0, it, atEnd = true) }
             val n = run.haltCycle(level.limits.maxCycles) ?: return Verdict.DidNotFinish(test.name, level.limits.maxCycles)

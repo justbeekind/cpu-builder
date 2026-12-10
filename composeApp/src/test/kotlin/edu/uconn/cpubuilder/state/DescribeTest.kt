@@ -3,6 +3,8 @@ package edu.uconn.cpubuilder.state
 import edu.uconn.cpubuilder.core.asm.AsmError
 import edu.uconn.cpubuilder.core.circuit.CircuitError
 import edu.uconn.cpubuilder.core.circuit.PortRef
+import edu.uconn.cpubuilder.core.components.Stage
+import edu.uconn.cpubuilder.core.machine.PipelineStatus
 import edu.uconn.cpubuilder.game.bench.Difference
 import edu.uconn.cpubuilder.game.bench.Score
 import edu.uconn.cpubuilder.game.bench.Verdict
@@ -115,11 +117,11 @@ class DescribeTest {
         )
         assertEquals(
             "The pipeline needs exactly one IF/ID, ID/EX, EX/MEM and MEM/WB register. Missing: MEM/WB.",
-            describe(Verdict.IncompletePipeline(listOf("MEM/WB"), emptyList()), fetch),
+            describe(Verdict.IncompletePipeline(PipelineStatus.Incomplete(listOf(Stage.MEM_WB), emptyList())), fetch),
         )
         assertEquals(
             "The pipeline needs exactly one IF/ID, ID/EX, EX/MEM and MEM/WB register. There are two IF/ID registers.",
-            describe(Verdict.IncompletePipeline(emptyList(), listOf("IF/ID")), fetch),
+            describe(Verdict.IncompletePipeline(PipelineStatus.Incomplete(emptyList(), listOf(Stage.IF_ID))), fetch),
         )
     }
 

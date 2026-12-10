@@ -47,18 +47,14 @@ fun describe(verdict: Verdict, level: Level): String = when (verdict) {
     is Verdict.TooSlow ->
         "Test \"${verdict.test}\": the program is correct but took ${count(verdict.actual, "cycle")}; the limit is ${verdict.limit}."
     is Verdict.TooManyParts -> "This board uses ${count(verdict.actual, "part")}; the limit for this level is ${verdict.limit}."
-    is Verdict.IncompletePipeline -> incompletePipelineText(verdict)
+    is Verdict.IncompletePipeline -> describe(verdict.status)
 }
 
-/** The same sentence for a board being run in the sandbox or a level. */
-fun describe(status: PipelineStatus.Incomplete): String =
-    incompletePipelineText(Verdict.IncompletePipeline(status.missing.map { it.label }, status.duplicated.map { it.label }))
-
-private fun incompletePipelineText(verdict: Verdict.IncompletePipeline): String {
+fun describe(status: PipelineStatus.Incomplete): String {
     val details = listOfNotNull(
-        verdict.missing.takeIf { it.isNotEmpty() }?.let { "Missing: ${it.joinToString(", ")}." },
-        verdict.duplicated.takeIf { it.isNotEmpty() }?.let { stages ->
-            stages.joinToString(" ") { "There are two $it registers." }
+        status.missing.takeIf { it.isNotEmpty() }?.let { stages -> "Missing: ${stages.joinToString(", ") { it.label }}." },
+        status.duplicated.takeIf { it.isNotEmpty() }?.let { stages ->
+            stages.joinToString(" ") { "There are two ${it.label} registers." }
         },
     )
     return (listOf("The pipeline needs exactly one IF/ID, ID/EX, EX/MEM and MEM/WB register.") + details).joinToString(" ")
