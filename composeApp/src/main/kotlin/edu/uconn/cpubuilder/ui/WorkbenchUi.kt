@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -18,15 +20,21 @@ import edu.uconn.cpubuilder.state.BoardState
 import edu.uconn.cpubuilder.state.BoardStateHolder
 import edu.uconn.cpubuilder.ui.board.ViewTransform
 
-/** Where a text field reports that it gained or lost focus; the workbench provides it. */
+/** Where a text field reports that it gained or lost focus (once per change); the workbench provides it. */
 val LocalTextFocus = compositionLocalOf<(Boolean) -> Unit> { {} }
 
 /** Marks the text field it is applied to, so board shortcuts (undo, redo, Esc) stay out of its way. */
 @Composable
 fun Modifier.reportsTextFocus(): Modifier {
     val report = LocalTextFocus.current
-    DisposableEffect(Unit) { onDispose { report(false) } }
-    return onFocusChanged { report(it.hasFocus) }
+    val focused = remember { booleanArrayOf(false) }
+    fun set(value: Boolean) {
+        if (focused[0] == value) return
+        focused[0] = value
+        report(value)
+    }
+    DisposableEffect(Unit) { onDispose { set(false) } }
+    return onFocusChanged { set(it.hasFocus) }
 }
 
 /** A part being dragged out of the parts list; [pos] is in window pixels. */
@@ -54,8 +62,14 @@ class WorkbenchUi {
     /** The sandbox's "Load…" menu is showing. */
     var loadMenuOpen by mutableStateOf(false)
 
+    private var focusedFields by mutableIntStateOf(0)
+
     /** A text field has keyboard focus, so board shortcuts must leave the keys alone. */
-    var textFocused by mutableStateOf(false)
+    val textFocused: Boolean get() = focusedFields > 0
+
+    fun textFocusChanged(focused: Boolean) {
+        focusedFields += if (focused) 1 else -1
+    }
 
     /** A short note on the board, such as why a drag did nothing; cleared by the next press. */
     var message by mutableStateOf<String?>(null)

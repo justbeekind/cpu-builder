@@ -27,7 +27,7 @@ import edu.uconn.cpubuilder.game.bench.Verdict
 import edu.uconn.cpubuilder.game.level.Level
 import edu.uconn.cpubuilder.state.SessionEvent
 import edu.uconn.cpubuilder.state.SessionState
-import edu.uconn.cpubuilder.state.describe
+import edu.uconn.cpubuilder.state.VerdictView
 import edu.uconn.cpubuilder.state.testMarks
 import edu.uconn.cpubuilder.ui.theme.BoardFont
 import edu.uconn.cpubuilder.ui.theme.Palette
@@ -71,11 +71,11 @@ fun ContractPanel(level: Level, session: SessionState, send: (SessionEvent) -> U
             Text(lectureLabel(level.lecture), color = Palette.secondaryText, fontFamily = BoardFont, fontSize = 12.sp)
             Text(level.brief, color = Palette.text, fontFamily = BoardFont, fontSize = 12.sp, lineHeight = 16.sp)
             Text("Tests", color = Palette.control, fontFamily = BoardFont, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            val marks = testMarks(level, session.verdict)
+            val marks = testMarks(level, session.result?.verdict)
             for ((i, test) in level.tests.withIndex()) TestRow(test.name, i == session.selectedTest, marks[i]) {
                 send(SessionEvent.SelectTest(i))
             }
-            session.verdict?.let { VerdictText(it, level) }
+            session.result?.let { VerdictText(it) }
             for (hint in level.hints.take(session.hintsShown)) {
                 Text("Hint: $hint", color = Palette.data, fontFamily = BoardFont, fontSize = 12.sp, lineHeight = 16.sp)
             }
@@ -118,10 +118,10 @@ private fun TestRow(name: String, selected: Boolean, passed: Boolean?, onClick: 
 }
 
 @Composable
-private fun VerdictText(verdict: Verdict, level: Level) {
+private fun VerdictText(result: VerdictView) {
     Text(
-        describe(verdict, level),
-        color = if (verdict is Verdict.Pass) Palette.validTarget else Palette.invalid,
+        result.text,
+        color = if (result.verdict is Verdict.Pass) Palette.validTarget else Palette.invalid,
         fontFamily = BoardFont, fontSize = 12.sp, lineHeight = 16.sp,
     )
 }

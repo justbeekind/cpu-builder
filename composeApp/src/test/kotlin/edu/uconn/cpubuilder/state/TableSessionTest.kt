@@ -73,7 +73,7 @@ class TableSessionTest {
     fun `the untouched blank table fails the tests`() {
         val open = open(tableLevel("control", MAIN_BLANK))
         open.session.send(SessionEvent.RunTests)
-        assertIs<Verdict.Fail>(open.state.verdict)
+        assertIs<Verdict.Fail>(open.state.result?.verdict)
         assertFalse(open.state.completed)
     }
 
@@ -81,9 +81,9 @@ class TableSessionTest {
     fun `a cell click replaces the control block and clears the verdict`() {
         val open = open(tableLevel("control", MAIN_BLANK))
         open.session.send(SessionEvent.RunTests)
-        assertNotNull(open.state.verdict)
+        assertNotNull(open.state.result?.verdict)
         open.session.send(SessionEvent.CycleCell(0, 2))
-        assertNull(open.state.verdict)
+        assertNull(open.state.result?.verdict)
         assertEquals("0", open.table.view.rows[0].cells[2])
         assertEquals(0, (open.component as MainControl).table.getValue(0b0110011).regWrite)
         assertTrue(open.board.state.value.canUndo)
@@ -97,7 +97,7 @@ class TableSessionTest {
         val open = open(tableLevel("control", MAIN_BLANK))
         open.fillLikeTheLecture(mainGoal)
         open.session.send(SessionEvent.RunTests)
-        val verdict = assertIs<Verdict.Pass>(open.state.verdict)
+        val verdict = assertIs<Verdict.Pass>(open.state.result?.verdict)
         assertEquals(8, verdict.score.cycles)
         assertTrue(open.state.completed)
         assertTrue(store.load().levels.getValue("test-table-control").completed)
@@ -109,7 +109,7 @@ class TableSessionTest {
         open.fillLikeTheLecture(mainGoal)
         open.set(1, 2, "0")
         open.session.send(SessionEvent.RunTests)
-        val verdict = assertIs<Verdict.Fail>(open.state.verdict)
+        val verdict = assertIs<Verdict.Fail>(open.state.result?.verdict)
         assertEquals(4, verdict.cycle)
         assertEquals(Difference.Register(20, 0x1234, 0), verdict.difference)
         assertEquals(
@@ -152,12 +152,12 @@ class TableSessionTest {
         assertEquals(listOf(false, false, true, true, true, true), open.table.view.rows.map { it.editable })
         assertEquals(null, (open.component as AluControl).table[2].operation)
         open.session.send(SessionEvent.RunTests)
-        assertIs<Verdict.Fail>(open.state.verdict)
+        assertIs<Verdict.Fail>(open.state.result?.verdict)
 
         open.fillLikeTheLecture(aluGoal)
         assertEquals(AluControl.LECTURE_TABLE, (open.component as AluControl).table)
         open.session.send(SessionEvent.RunTests)
-        assertIs<Verdict.Pass>(open.state.verdict)
+        assertIs<Verdict.Pass>(open.state.result?.verdict)
     }
 
     @Test
@@ -166,7 +166,7 @@ class TableSessionTest {
         open.fillLikeTheLecture(aluGoal)
         open.set(5, 6, "0000")
         open.session.send(SessionEvent.RunTests)
-        assertIs<Verdict.Fail>(open.state.verdict)
+        assertIs<Verdict.Fail>(open.state.result?.verdict)
         runBlocking { open.session.awaitSaved() }
         assertEquals("0000", open(tableLevel("aluControl", ALU_BLANK)).table.view.rows[5].cells[6])
     }
@@ -182,10 +182,10 @@ class TableSessionTest {
             open.fillLikeTheLecture(mainGoal)
             open.session.send(SessionEvent.RunTests)
             open.session.send(SessionEvent.SelectTest(1))
-            assertNull(open.state.verdict)
+            assertNull(open.state.result?.verdict)
             latch.countDown()
             runBlocking { open.session.awaitSaved() }
-            assertIs<Verdict.Pass>(open.state.verdict)
+            assertIs<Verdict.Pass>(open.state.result?.verdict)
             assertEquals(1, open.state.selectedTest)
             assertTrue(store.load().levels.getValue(level.id).completed)
         } finally {

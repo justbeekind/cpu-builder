@@ -19,3 +19,8 @@ suspend fun Workspace.saveAndWait() {
     session.send(SessionEvent.Leave)
     session.awaitSaved()
 }
+
+/** The workbench on screen, which the window's key handler and close handler act on; null when none is. */
+class CurrentWorkspace {
+    var value: Workspace? = null
+}

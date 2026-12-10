@@ -44,6 +44,7 @@ import edu.uconn.cpubuilder.board.Placement
 import edu.uconn.cpubuilder.board.Shapes
 import edu.uconn.cpubuilder.core.circuit.Port
 import edu.uconn.cpubuilder.core.components.Catalog
+import edu.uconn.cpubuilder.core.machine.PipelineStatus
 import edu.uconn.cpubuilder.game.bench.Verdict
 import edu.uconn.cpubuilder.game.level.Level
 import edu.uconn.cpubuilder.game.level.LevelKind
@@ -58,6 +59,7 @@ import edu.uconn.cpubuilder.state.Selection
 import edu.uconn.cpubuilder.state.SessionEvent
 import edu.uconn.cpubuilder.state.SessionHolder
 import edu.uconn.cpubuilder.state.SessionState
+import edu.uconn.cpubuilder.state.describe
 import edu.uconn.cpubuilder.state.encodeSolved
 import edu.uconn.cpubuilder.state.remaining
 import edu.uconn.cpubuilder.ui.board.Board
@@ -180,29 +182,37 @@ fun Workbench(
 
     val levelDef = session?.level
     val parts = levelDef?.palette?.map { entry -> Catalog.parts.first { it.name == entry.part } } ?: Catalog.parts
-    CompositionLocalProvider(LocalTextFocus provides { ui.textFocused = it }) {
+    CompositionLocalProvider(LocalTextFocus provides ui::textFocusChanged) {
         Box(modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().background(Palette.panelBackground)) {
                 TopBar(state, holder, runState, run, ui, levelDef?.title, levelDef?.kind == LevelKind.ENCODE, onBack = { if (level != null) level.onLeave() else onBack() })
                 if (levelDef?.kind == LevelKind.ENCODE) {
                     EncodePanel(levelDef, session, level.session::send, Modifier.weight(1f).fillMaxWidth())
                 } else Row(Modifier.weight(1f).fillMaxWidth()) {
-                    PartsList(parts, ui, ::drop, Modifier.width(WorkbenchLayout.partsWidth).fillMaxHeight(), remaining = state::remaining)
+                    PartsList(parts, ui, ::drop, Modifier.width(WorkbenchLayout.partsWidth).fillMaxHeight().clearsFocusOnPress(), remaining = state::remaining)
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         Board(
                             holder, state, runState, ui, unit,
                             Modifier.fillMaxSize().clearsFocusOnPress().onGloballyPositioned { ui.boardBounds = it.boundsInWindow() },
-                            failed = session?.failedBlocks.orEmpty(),
+                            failed = session?.result?.failedBlocks.orEmpty(),
                             highlighted = setOfNotNull(levelDef?.table?.block),
                         )
                         val banner = runState.wiringErrors.firstOrNull()
                         if (banner != null) WiringBanner(banner, Modifier.align(Alignment.TopStart))
-                        val chipPadding = Modifier.align(Alignment.TopCenter).padding(top = if (banner != null) 52.dp else 12.dp)
-                        val message = ui.message
-                        if (message != null) {
-                            NoticeChip(message, null, chipPadding)
-                        } else {
-                            state.notice?.let { NoticeChip(it, holder, chipPadding, ui) }
+                        Column(
+                            Modifier.align(Alignment.TopCenter).padding(top = if (banner != null) 52.dp else 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val message = ui.message
+                            if (message != null) {
+                                NoticeChip(message, null, Modifier)
+                            } else {
+                                state.notice?.let { NoticeChip(it, holder, Modifier, ui) }
+                            }
+                            val pipeline = runState.pipeline
+                            val runNotice = if (pipeline is PipelineStatus.Incomplete) describe(pipeline) else runState.notice
+                            runNotice?.let { NoticeChip(it, null, Modifier) }
                         }
                         val selected = (state.selection as? Selection.Block)?.let { state.placements[it.id] }
                         val wide = selected != null && selected.component.inputs.size + selected.component.outputs.size > WIDE_CARD_PORTS
@@ -228,9 +238,6 @@ fun Workbench(
                     )
                 }
             }
-            runState.notice?.let {
-                NoticeChip(it, null, Modifier.align(Alignment.TopCenter).padding(top = WorkbenchLayout.topBarHeight + 8.dp))
-            }
             session?.saveNotice?.let {
                 val bottom = if (levelDef?.kind == LevelKind.ENCODE) 12.dp else WorkbenchLayout.dockHeight + 12.dp
                 NoticeChip(it, null, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom))
@@ -251,7 +258,7 @@ fun Workbench(
 }
 
 @Composable
-private fun Modifier.clearsFocusOnPress(): Modifier {
+fun Modifier.clearsFocusOnPress(): Modifier {
     val focus = LocalFocusManager.current
     return pointerInput(focus) {
         awaitPointerEventScope {
@@ -264,7 +271,7 @@ private fun Modifier.clearsFocusOnPress(): Modifier {
 
 @Composable
 private fun LevelOverlays(level: Level, session: SessionState, mode: LevelMode) {
-    val verdict = session.verdict
+    val verdict = session.result?.verdict
     val solved = if (level.kind == LevelKind.ENCODE) session.encodeSolved else verdict is Verdict.Pass
     var dismissed by remember(verdict, session.encodeSolved) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -289,7 +296,7 @@ private fun TopBar(
     onBack: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().height(WorkbenchLayout.topBarHeight).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().height(WorkbenchLayout.topBarHeight).clearsFocusOnPress().padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

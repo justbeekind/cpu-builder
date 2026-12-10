@@ -51,7 +51,7 @@ private const val HEIGHT = 900
 class TableAndEncodeTest {
     private val store = SaveStore(Files.createTempDirectory("cpu-builder-table-ui").resolve("save.json"))
     private val window = Offset(WIDTH.toFloat(), HEIGHT.toFloat())
-    private var workspace: Workspace? = null
+    private val current = CurrentWorkspace()
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private var scene: ImageComposeScene? = null
     private var app = AppStateHolder(emptyList(), store)
@@ -61,7 +61,7 @@ class TableAndEncodeTest {
     private fun start(level: Level) {
         app = AppStateHolder(listOf(level), store)
         scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
-            App(app = app, scope = scope, io = Dispatchers.Unconfined, onWorkspace = { workspace = it })
+            App(app = app, scope = scope, io = Dispatchers.Unconfined, current = current)
         }
         frame()
         click(LevelSelectLayout.cardCenter(1, 0))
@@ -74,7 +74,7 @@ class TableAndEncodeTest {
         scene?.close()
     }
 
-    private val ws get() = checkNotNull(workspace)
+    private val ws get() = checkNotNull(current.value)
     private val board get() = ws.board.state.value
     private val session get() = ws.session!!.state.value
 
@@ -153,7 +153,7 @@ class TableAndEncodeTest {
 
         fill(2..3, goal)
         click(runTests)
-        assertIs<Verdict.Pass>(session.verdict)
+        assertIs<Verdict.Pass>(session.result?.verdict)
         screenshot("table-level-pass")
         click(ResultsLayout.keepBuilding(window))
         assertTrue(store.load().levels.getValue("test-table-control").completed)
@@ -169,7 +169,7 @@ class TableAndEncodeTest {
         assertEquals(AluControl.LECTURE_TABLE[2], (board.placements.getValue("aluControl").component as AluControl).table[2])
         fill(4..5, goal)
         click(runTests)
-        assertIs<Verdict.Pass>(session.verdict)
+        assertIs<Verdict.Pass>(session.result?.verdict)
     }
 
     private fun type(text: String) {

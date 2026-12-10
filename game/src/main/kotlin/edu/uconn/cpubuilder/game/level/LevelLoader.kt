@@ -17,6 +17,8 @@ import edu.uconn.cpubuilder.core.isa.Op
 import edu.uconn.cpubuilder.core.isa.Registers
 import edu.uconn.cpubuilder.core.isa.decode
 import edu.uconn.cpubuilder.core.isa.immediate
+import edu.uconn.cpubuilder.game.bench.TestBench
+import edu.uconn.cpubuilder.game.bench.Verdict
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -39,12 +41,11 @@ object LevelLoader {
         throw LevelException("The level file is malformed: ${e.message}")
     }
 
+    /** The bundled levels; throws a [LevelException] for the first problem [loadBundled] would report. */
     fun loadAll(): List<Level> {
-        val levels = readIndex(::resource).map { name -> name to loadLevel(name, ::resource) }
-        levels.groupBy { it.second.id }.filterValues { it.size > 1 }.keys.firstOrNull()?.let {
-            throw LevelException("Two level files use the id `$it`.")
-        }
-        return levels.map { it.second }
+        val bundled = loadBundled()
+        bundled.problems.firstOrNull()?.let { throw LevelException(it) }
+        return bundled.levels
     }
 
     /** Every bundled level that parses and validates, in index order, with one sentence for each file that does not. Never throws. */
@@ -86,6 +87,10 @@ object LevelLoader {
         }
         val problems = validate(level)
         if (problems.isNotEmpty()) throw LevelException("levels/$name: ${problems.joinToString(" ")}")
+        if (level.kind == LevelKind.PROGRAM) {
+            val verdict = TestBench.run(level, level.circuit(), checkNotNull(level.program).solution)
+            if (verdict !is Verdict.Pass) throw LevelException("levels/$name: the level's own solution does not pass its tests ($verdict).")
+        }
         return level
     }
 

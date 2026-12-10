@@ -19,26 +19,23 @@ private fun Program.sourceAt(address: Int) = words.firstOrNull { it.address == a
 /**
  * The multi-cycle pipeline diagram of lectures 3.4 to 3.7: one row per fetched instruction in fetch order,
  * with "-" where an instruction stays in the stage it was in. [stages] holds consecutive cycles starting at
- * cycle [firstCycle]; only the last [window] of them become columns, and instructions that left the pipeline
- * before that window get no row. An instruction already in flight at the window's start begins with its stage there.
+ * cycle [firstCycle]. An instruction already in flight at the first cycle begins with its stage there.
  */
-fun pipelineDiagram(stages: List<StageView>, program: Program, firstCycle: Int = 0, window: Int = DIAGRAM_WINDOW): PipelineDiagram {
-    val skipped = maxOf(0, stages.size - window)
-    val shown = stages.subList(skipped, stages.size)
+fun pipelineDiagram(stages: List<StageView>, program: Program, firstCycle: Int = 0): PipelineDiagram {
     val addresses = sortedMapOf<Int, Int>()
-    for (view in shown) for (slot in view.slots) if (slot != null) addresses[slot.sequence] = slot.address
+    for (view in stages) for (slot in view.slots) if (slot != null) addresses[slot.sequence] = slot.address
     val rows = addresses.map { (sequence, address) ->
-        val cells = shown.mapIndexed { cycle, view ->
+        val cells = stages.mapIndexed { cycle, view ->
             val stage = view.slots.indexOfFirst { it?.sequence == sequence }
             when {
                 stage < 0 -> ""
-                cycle > 0 && shown[cycle - 1].slots.getOrNull(stage)?.sequence == sequence -> SAME_STAGE
+                cycle > 0 && stages[cycle - 1].slots.getOrNull(stage)?.sequence == sequence -> SAME_STAGE
                 else -> StageView.NAMES[stage]
             }
         }
         DiagramRow(sequence, address, program.sourceAt(address), cells)
     }
-    return PipelineDiagram(firstCycle + skipped, shown.size, rows)
+    return PipelineDiagram(firstCycle, stages.size, rows)
 }
 
 const val BUBBLE = "(bubble)"

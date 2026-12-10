@@ -138,8 +138,8 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
                 if (current.atBaseline) return
                 commit(
                     current.copy(
-                        placements = current.baseline.placements.associateBy { it.id },
-                        wires = current.baseline.wires,
+                        placements = current.baselinePlacements,
+                        wires = current.baselineWires,
                         selection = null,
                         notice = null,
                     ),
@@ -168,7 +168,8 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
                     selection = null,
                     notice = null,
                     palette = event.palette,
-                    baseline = event.baseline,
+                    baselinePlacements = event.baseline.placements.associateBy { it.id },
+                    baselineWires = event.baseline.wires,
                 ).withHistoryFlags()
             }
 

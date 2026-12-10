@@ -22,9 +22,12 @@ import edu.uconn.cpubuilder.state.AppStateHolder
 import edu.uconn.cpubuilder.state.BoardEvent
 import edu.uconn.cpubuilder.state.BoardStateHolder
 import edu.uconn.cpubuilder.state.RUN_LIMIT
+import edu.uconn.cpubuilder.state.RUN_LIMIT_NOTICE
 import edu.uconn.cpubuilder.state.RunEvent
 import edu.uconn.cpubuilder.state.RunStateHolder
 import edu.uconn.cpubuilder.state.Screen
+import edu.uconn.cpubuilder.state.SessionEvent
+import edu.uconn.cpubuilder.ui.board.FIXED_PART_MESSAGE
 import edu.uconn.cpubuilder.ui.levels.LevelSelectLayout
 import java.io.File
 import java.nio.file.Files
@@ -46,7 +49,7 @@ private const val BAR_Y = 24f
 class ReviewFixesUiTest {
     private var scene: ImageComposeScene? = null
     private var clock = 0L
-    private var workspace: Workspace? = null
+    private val current = CurrentWorkspace()
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val store = SaveStore(Files.createTempDirectory("cpu-builder-review").resolve("save.json"))
 
@@ -70,10 +73,9 @@ class ReviewFixesUiTest {
         }
     }
 
-    private val keys = KeyRouter()
-
     // Mirrors Window(onKeyEvent): the shortcut handler sees only events that no focused node consumed.
-    private fun send(event: KeyEvent) = (checkNotNull(scene).sendKeyEvent(event) || keys.handler(event)).also { frame() }
+    private fun send(event: KeyEvent) =
+        (checkNotNull(scene).sendKeyEvent(event) || (current.value?.let { handleShortcut(event, it.board, it.ui) } ?: false)).also { frame() }
 
     private fun ctrlZ() = KeyEvent(Key.Z, KeyEventType.KeyDown, isCtrlPressed = true)
 
@@ -96,7 +98,7 @@ class ReviewFixesUiTest {
         val holder = BoardStateHolder()
         val ui = WorkbenchUi()
         val run = if (source != null) RunStateHolder(holder.state, scope, source, tick = { }) else RunStateHolder(holder.state, scope)
-        scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) { App(holder, ui, run, start = Screen.Sandbox, keys = keys) }
+        scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) { App(holder, ui, run, start = Screen.Sandbox, current = current) }
         frame()
         return Sandbox(holder, run, ui)
     }
@@ -164,7 +166,7 @@ class ReviewFixesUiTest {
         store.save(SaveFile(all.associate { it.id to LevelProgress(completed = true) }))
         val app = AppStateHolder(all, store, problems = problems)
         scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
-            App(app = app, scope = scope, io = Dispatchers.Unconfined, tick = { }, onWorkspace = { workspace = it })
+            App(app = app, scope = scope, io = Dispatchers.Unconfined, tick = { }, current = current)
         }
         frame()
         return app
@@ -212,7 +214,7 @@ class ReviewFixesUiTest {
         val app = levelSelect()
         click(LevelSelectLayout.cardCenter(3, all.filter { it.era == 3 }.indexOf(sum), all.groupingBy { it.era }.eachCount(), WIDTH).let { Offset(it.x, it.y) })
         assertEquals(Screen.Playing(sum.id), app.state.value.screen)
-        val ws = checkNotNull(workspace)
+        val ws = checkNotNull(current.value)
         ws.session!!.send(edu.uconn.cpubuilder.state.SessionEvent.StartWork)
         frame()
         val start = ws.board.state.value
@@ -226,5 +228,51 @@ class ReviewFixesUiTest {
         assertEquals(RUN_LIMIT, ws.run.state.value.cycle)
         assertEquals("Stopped after 2000 cycles. The program has not finished.", ws.run.state.value.notice)
         screenshot("reset-level-and-run-limit")
+    }
+
+    private fun openLevel(id: String): Pair<AppStateHolder, Workspace> {
+        val level = all.first { it.id == id }
+        val app = levelSelect()
+        val index = all.filter { it.era == level.era }.indexOf(level)
+        click(LevelSelectLayout.cardCenter(level.era, index, all.groupingBy { it.era }.eachCount(), WIDTH).let { Offset(it.x, it.y) })
+        assertEquals(Screen.Playing(id), app.state.value.screen)
+        val ws = checkNotNull(current.value)
+        ws.session!!.send(SessionEvent.StartWork)
+        frame()
+        return app to ws
+    }
+
+    @Test
+    fun `going back to the level select leaves no workspace for shortcuts or closing`() {
+        val (app, ws) = openLevel("3-4-sum-array")
+        assertTrue(current.value === ws)
+        click(Offset(WorkbenchLayout.leftButtonCenterX(WorkbenchLayout.LEVELS, levelMode = true), BAR_Y))
+        assertEquals(Screen.LevelSelect, app.state.value.screen)
+        assertEquals(null, current.value)
+    }
+
+    @Test
+    fun `ctrl z works after a top bar click that follows typing in the program editor`() {
+        val (_, ws) = openLevel("3-4-sum-array")
+        click(Offset(300f, HEIGHT - 230f + 90f))
+        assertTrue(ws.ui.textFocused)
+        val start = ws.board.state.value
+        ws.board.send(BoardEvent.RemoveWire(start.wires.first()))
+        frame()
+        click(fromRight(WorkbenchLayout.RESET_LEVEL, level = true))
+        assertEquals(start.wires, ws.board.state.value.wires)
+        assertFalse(ws.ui.textFocused)
+        send(ctrlZ())
+        assertEquals(start.wires.size - 1, ws.board.state.value.wires.size)
+    }
+
+    @Test
+    fun `the board notice and the run notice stack in one column below the top bar`() {
+        val (_, ws) = openLevel("3-4-sum-array")
+        ws.run.send(RunEvent.LoadProgram("loop: beq x0, x0, loop"))
+        click(fromRight(WorkbenchLayout.RUN, level = true))
+        assertEquals(RUN_LIMIT_NOTICE, ws.run.state.value.notice)
+        ws.ui.message = FIXED_PART_MESSAGE
+        screenshot("notices-stacked")
     }
 }

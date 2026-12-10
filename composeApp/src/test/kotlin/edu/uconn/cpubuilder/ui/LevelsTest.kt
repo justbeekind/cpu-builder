@@ -53,7 +53,7 @@ class LevelsTest {
     private val bundled = LevelLoader.loadAll()
     private val levels = bundled.filter { it.id == "1-1-fetch" || it.id == "3-4-sum-array" }
     private val window = Offset(WIDTH.toFloat(), HEIGHT.toFloat())
-    private var workspace: Workspace? = null
+    private val current = CurrentWorkspace()
     private var app = AppStateHolder(levels, store)
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private var scene = newScene()
@@ -61,13 +61,13 @@ class LevelsTest {
     private var pressed = false
 
     private fun newScene() = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
-        App(app = app, scope = scope, io = Dispatchers.Unconfined, onWorkspace = { workspace = it })
+        App(app = app, scope = scope, io = Dispatchers.Unconfined, current = current)
     }
 
     @AfterTest
     fun close() = scene.close()
 
-    private val ws get() = checkNotNull(workspace)
+    private val ws get() = checkNotNull(current.value)
     private val board get() = ws.board.state.value
     private val session get() = ws.session!!.state.value
     private val run get() = ws.run.state.value
@@ -178,15 +178,15 @@ class LevelsTest {
     fun `the sandbox button opens the free board`() {
         click(LevelSelectLayout.sandboxCenter(WIDTH))
         assertEquals(Screen.Sandbox, app.state.value.screen)
-        assertEquals(null, workspace?.session)
+        assertEquals(null, current.value?.session)
     }
 
     @Test
     fun `fetch level fails on the untouched board and rings the pc`() {
         startFetchWork()
         click(runTests)
-        val verdict = assertIs<Verdict.Fail>(session.verdict)
-        assertEquals(setOf("pc"), session.failedBlocks)
+        val verdict = assertIs<Verdict.Fail>(session.result?.verdict)
+        assertEquals(setOf("pc"), session.result?.failedBlocks)
         assertEquals(verdict.cycle, run.cycle)
         screenshot("level-fail")
         val pc = board.placements.getValue("pc")
@@ -203,7 +203,7 @@ class LevelsTest {
         startFetchWork()
         solveFetchByHand()
         click(runTests)
-        assertIs<Verdict.Pass>(session.verdict)
+        assertIs<Verdict.Pass>(session.result?.verdict)
         assertTrue(session.completed)
         screenshot("level-pass")
         click(ResultsLayout.nextLevel(window))
@@ -273,7 +273,7 @@ class LevelsTest {
         click(startWork)
         ws.run.send(RunEvent.LoadProgram(levels.first { it.id == "3-4-sum-array" }.program!!.solution))
         click(runTests)
-        assertIs<Verdict.Pass>(session.verdict)
+        assertIs<Verdict.Pass>(session.result?.verdict)
         screenshot("program-level")
     }
 

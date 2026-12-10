@@ -1,11 +1,13 @@
 package edu.uconn.cpubuilder.state
 
+import edu.uconn.cpubuilder.board.Cell
 import edu.uconn.cpubuilder.board.lectureDatapathLayout
 import edu.uconn.cpubuilder.board.pipelinedDatapathLayout
 import edu.uconn.cpubuilder.core.asm.AssemblyResult
 import edu.uconn.cpubuilder.core.asm.assemble
 import edu.uconn.cpubuilder.core.cpu.CpuState
 import edu.uconn.cpubuilder.core.cpu.ReferenceCpu
+import edu.uconn.cpubuilder.core.machine.PipelineStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -160,5 +162,18 @@ class RunAutoTest {
         run.send(RunEvent.GoTo(10))
         assertEquals(11, run.state.value.stages.size)
         assertEquals(0, run.state.value.stagesFrom)
+    }
+
+    @Test
+    fun `an incomplete pipeline that hits the cycle limit gets no run limit notice`() {
+        val pipeline = BoardStateHolder().also {
+            it.send(BoardEvent.Load(pipelinedDatapathLayout()))
+            it.send(BoardEvent.PlaceComponent("IfId", Cell(100, 100)))
+        }
+        val run = RunStateHolder(pipeline.state, CoroutineScope(Dispatchers.Unconfined), initialSource = endless, tick = { })
+        assertTrue(run.state.value.pipeline is PipelineStatus.Incomplete)
+        run.send(RunEvent.Run(true))
+        assertEquals(RUN_LIMIT, run.state.value.cycle)
+        assertEquals(null, run.state.value.notice)
     }
 }

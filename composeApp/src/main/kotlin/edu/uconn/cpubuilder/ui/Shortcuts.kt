@@ -21,8 +21,3 @@ fun handleShortcut(event: KeyEvent, holder: BoardStateHolder, ui: WorkbenchUi): 
         else -> false
     }
 }
-
-/** Lets the window's key handler reach whichever workbench is on screen. */
-class KeyRouter {
-    var handler: (KeyEvent) -> Boolean = { false }
-}

@@ -59,18 +59,16 @@ class SessionHolder(
     private var testJob: Job? = null
     private var verdictKey: EditKey? = null
     private var savedKey: SaveKey? = null
-    private var saveWarned = false
 
     private val tableBlock = level?.table?.block
     private val progress = level?.let { saves.load().levels[it.id] }
+    private val editsProgram = level?.kind == LevelKind.PROGRAM
 
     private val mutableState = MutableStateFlow(
         SessionState(
             level = level,
             contractOpen = level != null,
             selectedTest = 0,
-            verdict = null,
-            failedBlocks = emptySet(),
             hintsShown = 0,
             completed = progress?.completed == true,
             best = progress?.best,
@@ -82,8 +80,12 @@ class SessionHolder(
 
     init {
         if (level != null) {
-            val start = level.toBoardLayout().withTable(level, null)
-            val layout = (progress?.board?.toBoardLayout(level) ?: level.toBoardLayout()).withTable(level, progress?.table)
+            val fresh = level.toBoardLayout()
+            val saved = progress?.board?.toBoardLayout(level) ?: fresh
+            val table = level.tableFor(saved, progress?.table)
+            mutableState.update { it.copy(table = table) }
+            val start = fresh.withTable(level.tableFor(fresh, null))
+            val layout = saved.withTable(table)
             board.send(BoardEvent.Open(layout, level.paletteCounts(), baseline = start))
             if (level.kind == LevelKind.PROGRAM) {
                 run.send(RunEvent.LoadProgram(progress?.program ?: level.program!!.starter))
@@ -95,13 +97,17 @@ class SessionHolder(
         }
     }
 
-    /** [layout] with the level's control block holding the blanked table, or the saved one if it still fits. */
-    private fun BoardLayout.withTable(level: Level, saved: List<String>?): BoardLayout {
-        val task = level.table ?: return this
-        val block = placements.first { it.id == task.block }
-        val table = checkNotNull(openTable(block.component, task.blank, saved)) { "`${task.block}` is not a control block." }
-        mutableState.update { it.copy(table = table) }
-        return copy(placements = placements.map { if (it === block) it.copy(component = table.component) else it })
+    /** The level's table for the control block in this layout: blanked, or the [saved] rows if they still fit; null if the level has none. */
+    private fun Level.tableFor(layout: BoardLayout, saved: List<String>?): ControlTable? {
+        val task = table ?: return null
+        val block = layout.placements.first { it.id == task.block }
+        return checkNotNull(openTable(block.component, task.blank, saved)) { "`${task.block}` is not a control block." }
+    }
+
+    /** This layout with the table block holding [table]'s component. */
+    private fun BoardLayout.withTable(table: ControlTable?): BoardLayout {
+        if (table == null) return this
+        return copy(placements = placements.map { if (it.id == tableBlock) it.copy(component = table.component) else it })
     }
 
     private fun currentTable(): ControlTable? {
@@ -114,15 +120,13 @@ class SessionHolder(
         mutableState.update { it.copy(table = table) }
     }
 
-    private val editsProgram = level?.kind == LevelKind.PROGRAM
-
     private fun editKey() = EditKey(board.state.value.toCircuit(), run.state.value.source.takeIf { editsProgram })
 
     private fun saveKey() = SaveKey(board.state.value.placements, board.state.value.wires, run.state.value.source.takeIf { editsProgram })
 
     private fun onEdited() {
-        if (mutableState.value.verdict != null && verdictKey != editKey()) {
-            mutableState.update { it.copy(verdict = null, verdictText = null, failedBlocks = emptySet()) }
+        if (mutableState.value.result != null && verdictKey != editKey()) {
+            mutableState.update { it.copy(result = null) }
         }
         val key = saveKey()
         if (key == savedKey) return
@@ -190,20 +194,19 @@ class SessionHolder(
         mutableState.update { it.copy(answerMarks = it.answerMarks.with(index, correct)) }
         if (mutableState.value.encodeSolved) {
             mutableState.update { it.copy(completed = true) }
-            saveJob?.cancel()
-            saveJob = scope.launch { write(null, completed = true) }
+            flush()
         }
     }
 
     private fun runTests() {
         val level = level ?: return
-        mutableState.update { it.copy(verdict = null, verdictText = null, failedBlocks = emptySet()) }
+        mutableState.update { it.copy(result = null) }
         flush()
         val key = editKey()
-        val circuit = board.state.value.toCircuit()
         val source = run.state.value.source
+        testJob?.cancel()
         testJob = scope.launch {
-            val verdict = withContext(io) { TestBench.run(level, circuit, source) }
+            val verdict = withContext(io) { TestBench.run(level, key.circuit, source) }
             if (editKey() != key) return@launch
             show(verdict, level)
             if (verdict is Verdict.Pass) {
@@ -224,7 +227,7 @@ class SessionHolder(
             failed = blocksFor(verdict.difference)
         }
         verdictKey = editKey()
-        mutableState.update { it.copy(verdict = verdict, verdictText = describe(verdict, level), failedBlocks = failed) }
+        mutableState.update { it.copy(result = VerdictView(verdict, describe(verdict, level), failed)) }
     }
 
     private fun blocksFor(difference: Difference): Set<String> {
@@ -238,25 +241,20 @@ class SessionHolder(
         return ids.map { it.id }.toSet()
     }
 
-    private suspend fun write(score: Score?, completed: Boolean = false): LevelProgress {
+    private suspend fun write(score: Score?): LevelProgress {
         val level = checkNotNull(level)
         return saveLock.withLock {
             withContext(io) {
                 var file = saves.load()
                 if (score != null) file = file.record(level.id, score)
-                if (completed) file = file.complete(level.id)
+                if (mutableState.value.completed) file = file.complete(level.id)
                 val progress = (file.levels[level.id] ?: LevelProgress()).copy(
                     board = board.state.value.toSavedBoard().takeIf { level.kind != LevelKind.ENCODE },
                     program = if (level.kind == LevelKind.PROGRAM) run.state.value.source else null,
                     table = currentTable()?.saved(),
                 )
                 val saved = saves.save(SaveFile(file.levels + (level.id to progress)))
-                if (!saved && !saveWarned) {
-                    saveWarned = true
-                    mutableState.update { it.copy(saveNotice = SAVE_FAILED_NOTICE) }
-                } else if (saved) {
-                    mutableState.update { it.copy(saveNotice = null) }
-                }
+                mutableState.update { it.copy(saveNotice = if (saved) null else SAVE_FAILED_NOTICE) }
                 progress
             }
         }

@@ -137,8 +137,8 @@ class PipelineDiagramTest {
         val loop = program("loop: beq x0, x0, loop\nadd x1, x1, x1")
         val run = CircuitRun(forwardingDatapath(), loop, CpuState.initial())
         val stages = (0 until 100).map { run[it].stages!! }
-        val whole = pipelineDiagram(stages, loop, window = 1000)
-        val window = pipelineDiagram(stages, loop)
+        val whole = pipelineDiagram(stages, loop)
+        val window = pipelineDiagram(stages.takeLast(DIAGRAM_WINDOW), loop, firstCycle = 60)
         assertEquals(100, whole.cycles)
         assertEquals(DIAGRAM_WINDOW, window.cycles)
         assertEquals(60, window.firstCycle)
@@ -159,7 +159,7 @@ class PipelineDiagramTest {
             StageView(listOf(Slot(1, 4), Slot(0, 0), null, null, null)),
             StageView(listOf(Slot(2, 8), Slot(1, 4), Slot(0, 0), null, null)),
         )
-        val result = pipelineDiagram(stages, source, firstCycle = 5, window = 2)
+        val result = pipelineDiagram(stages.takeLast(2), source, firstCycle = 6)
         assertEquals(6, result.firstCycle)
         assertEquals(listOf(0, 1, 2), result.rows.map { it.sequence })
         assertEquals(listOf("ID", "EX"), result.rows[0].cells)

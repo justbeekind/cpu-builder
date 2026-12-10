@@ -87,10 +87,10 @@ class SessionHolderTest {
     fun `running the untouched fetch board fails on the PC`() {
         val open = open("1-1-fetch")
         open.session.send(SessionEvent.RunTests)
-        val verdict = assertIs<Verdict.Fail>(open.state.verdict)
+        val verdict = assertIs<Verdict.Fail>(open.state.result?.verdict)
         assertEquals(Difference.Pc(4, null), verdict.difference)
         assertEquals(0, open.state.selectedTest)
-        assertEquals(setOf("pc"), open.state.failedBlocks)
+        assertEquals(setOf("pc"), open.state.result?.failedBlocks)
         assertEquals(verdict.cycle, open.run.state.value.cycle)
         assertFalse(open.state.completed)
     }
@@ -100,7 +100,7 @@ class SessionHolderTest {
         val open = open("1-1-fetch")
         open.solveFetch()
         open.session.send(SessionEvent.RunTests)
-        val verdict = assertIs<Verdict.Pass>(open.state.verdict)
+        val verdict = assertIs<Verdict.Pass>(open.state.result?.verdict)
         assertTrue(open.state.completed)
         assertEquals(verdict.score, open.state.best)
         assertEquals(4, verdict.score.cycles)
@@ -109,32 +109,31 @@ class SessionHolderTest {
         assertTrue(saved.completed)
         assertEquals(verdict.score, saved.best)
         assertNotNull(saved.board)
-        assertTrue(open.state.failedBlocks.isEmpty())
+        assertEquals(emptySet(), open.state.result?.failedBlocks)
     }
 
     @Test
     fun `an edit clears the verdict`() {
         val open = open("1-1-fetch")
         open.session.send(SessionEvent.RunTests)
-        assertNotNull(open.state.verdict)
+        assertNotNull(open.state.result?.verdict)
         open.board.send(BoardEvent.PlaceComponent("Adder", Cell(30, 2)))
-        assertNull(open.state.verdict)
-        assertTrue(open.state.failedBlocks.isEmpty())
+        assertNull(open.state.result)
 
         open.session.send(SessionEvent.RunTests)
-        assertNotNull(open.state.verdict)
+        assertNotNull(open.state.result?.verdict)
         open.board.send(BoardEvent.Select(Selection.Block("pc")))
-        assertNotNull(open.state.verdict)
+        assertNotNull(open.state.result?.verdict)
     }
 
     @Test
     fun `the verdict sentence is worked out once and kept with the verdict`() {
         val open = open("1-1-fetch")
-        assertNull(open.state.verdictText)
+        assertNull(open.state.result?.text)
         open.session.send(SessionEvent.RunTests)
-        assertEquals(describe(assertNotNull(open.state.verdict), assertNotNull(open.state.level)), open.state.verdictText)
+        assertEquals(describe(assertNotNull(open.state.result?.verdict), assertNotNull(open.state.level)), open.state.result?.text)
         open.board.send(BoardEvent.PlaceComponent("Adder", Cell(30, 2)))
-        assertNull(open.state.verdictText)
+        assertNull(open.state.result?.text)
     }
 
     @Test
@@ -142,11 +141,11 @@ class SessionHolderTest {
         val open = open("1-1-fetch")
         open.board.send(BoardEvent.PlaceComponent("Adder", Cell(30, 2)))
         open.session.send(SessionEvent.RunTests)
-        assertNotNull(open.state.verdict)
+        assertNotNull(open.state.result?.verdict)
         open.board.send(BoardEvent.MoveComponent("adder1", Cell(30, 8)))
-        assertNotNull(open.state.verdict)
+        assertNotNull(open.state.result?.verdict)
         open.connect("pc.Out", "adder1.A")
-        assertNull(open.state.verdict)
+        assertNull(open.state.result?.verdict)
     }
 
     @Test
@@ -188,7 +187,7 @@ class SessionHolderTest {
         assertEquals(levels.first { it.id == "3-4-sum-array" }.program!!.starter, open.run.state.value.source)
         open.run.send(RunEvent.LoadProgram(solution))
         open.session.send(SessionEvent.RunTests)
-        assertIs<Verdict.Pass>(open.state.verdict)
+        assertIs<Verdict.Pass>(open.state.result?.verdict)
         assertEquals(solution, store.load().levels.getValue("3-4-sum-array").program)
 
         val again = open("3-4-sum-array")
@@ -200,12 +199,12 @@ class SessionHolderTest {
         val open = open("3-4-sum-array")
         open.run.send(RunEvent.EditProgram("addi a0, x0, 7"))
         open.session.send(SessionEvent.RunTests)
-        val verdict = assertNotNull(open.state.verdict)
+        val verdict = assertNotNull(open.state.result?.verdict)
         assertEquals(
             "Test \"three positive words\": at the end of the program register a0 (x10) should be 0x00000015 but is 0x00000007.",
             describe(verdict, assertNotNull(open.state.level)),
         )
-        assertEquals(setOf("registers"), open.state.failedBlocks)
+        assertEquals(setOf("registers"), open.state.result?.failedBlocks)
     }
 
     @Test
@@ -215,7 +214,7 @@ class SessionHolderTest {
         open.session.send(SessionEvent.RunTests)
         assertEquals(
             "`slli` is not allowed in this level (line 2).",
-            describe(assertNotNull(open.state.verdict), assertNotNull(open.state.level)),
+            describe(assertNotNull(open.state.result?.verdict), assertNotNull(open.state.level)),
         )
     }
 
@@ -317,5 +316,37 @@ class SessionHolderTest {
         assertNull(session.state.value.level)
         assertFalse(session.state.value.contractOpen)
         assertTrue(store.load().levels.isEmpty())
+    }
+
+    @Test
+    fun `a program level that was only opened and stepped writes nothing`() {
+        val gate = Gate()
+        val open = open("3-4-sum-array", delay = gate.delay)
+        open.session.send(SessionEvent.StartWork)
+        open.run.send(RunEvent.Step)
+        assertEquals(0, gate.started)
+        assertTrue(store.load().levels.isEmpty())
+    }
+
+    @Test
+    fun `the save notice comes back when a later write fails again`() {
+        val directory = Files.createTempDirectory("cpu-builder-flaky")
+        val blocker = directory.resolve("saves")
+        val flaky = SaveStore(blocker.resolve("save.json"))
+        val open = open("1-1-fetch", flaky)
+        fun leave() {
+            open.session.send(SessionEvent.Leave)
+            runBlocking { open.session.awaitSaved() }
+        }
+        Files.createFile(blocker)
+        leave()
+        assertEquals(SAVE_FAILED_NOTICE, open.state.saveNotice)
+        Files.delete(blocker)
+        leave()
+        assertNull(open.state.saveNotice)
+        Files.walk(blocker).sorted(Comparator.reverseOrder()).forEach(Files::delete)
+        Files.createFile(blocker)
+        leave()
+        assertEquals(SAVE_FAILED_NOTICE, open.state.saveNotice)
     }
 }

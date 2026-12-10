@@ -4,6 +4,15 @@ import edu.uconn.cpubuilder.game.bench.Score
 import edu.uconn.cpubuilder.game.bench.Verdict
 import edu.uconn.cpubuilder.game.level.Level
 
+/** A verdict with what the UI shows for it, worked out once when it arrives. */
+data class VerdictView(
+    val verdict: Verdict,
+    /** [verdict] in plain language. */
+    val text: String,
+    /** Placement ids to ring in red for the current failure. */
+    val failedBlocks: Set<String>,
+)
+
 data class SessionState(
     /** Null in the sandbox. */
     val level: Level?,
@@ -12,11 +21,7 @@ data class SessionState(
     /** Index into `level.tests`. */
     val selectedTest: Int,
     /** Result of the last run of the tests; null before the first run or after an edit. */
-    val verdict: Verdict?,
-    /** [verdict] in plain language, worked out once when it arrives. */
-    val verdictText: String? = null,
-    /** Placement ids to ring in red for the current failure. */
-    val failedBlocks: Set<String>,
+    val result: VerdictView? = null,
     val hintsShown: Int,
     val completed: Boolean,
     val best: Score?,
@@ -26,7 +31,7 @@ data class SessionState(
     val answers: List<String> = emptyList(),
     /** Per task: true correct, false wrong, null not checked since the last edit. */
     val answerMarks: List<Boolean?> = emptyList(),
-    /** Set once per play when the save file could not be written. */
+    /** Shown while the last write of the save file failed; cleared by the next one that succeeds. */
     val saveNotice: String? = null,
 )
 

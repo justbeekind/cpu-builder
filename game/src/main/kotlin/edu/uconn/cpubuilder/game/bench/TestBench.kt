@@ -69,6 +69,7 @@ object TestBench {
         val errors = circuit.check()
         if (errors.isNotEmpty()) return Verdict.WiringError(errors)
         if (level.kind == LevelKind.ENCODE) throw IllegalArgumentException("ENCODE levels have no circuit to run; use check")
+        // PROGRAM levels run on a prebuilt board the player cannot change, so there is no part count to limit.
         if (level.kind != LevelKind.PROGRAM) {
             level.limits.maxParts?.let { if (circuit.components.size > it) return Verdict.TooManyParts(it, circuit.components.size) }
         }

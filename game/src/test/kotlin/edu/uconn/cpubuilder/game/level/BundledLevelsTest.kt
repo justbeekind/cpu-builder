@@ -88,6 +88,17 @@ class BundledLevelsTest {
         assertEquals(true, malformed.problems.single().startsWith("levels/index.json is malformed"))
     }
 
+    @Test
+    fun `a program level whose own solution misses its own cycle budget is a problem with the level id`() {
+        val sum = levels.first { it.id == "3-4-sum-array" }
+        val wrong = sum.copy(program = sum.program!!.copy(maxCycles = 1))
+        val bundled = LevelLoader.loadBundled(
+            files("[\"sum.json\"]", "sum.json" to levelJson.encodeToString(Level.serializer(), wrong)),
+        )
+        assertEquals(emptyList(), bundled.levels)
+        assertEquals(true, bundled.problems.single().startsWith("levels/sum.json: the level's own solution does not pass its tests"))
+    }
+
     private fun constantIds(holder: Any): List<String> =
         holder.javaClass.declaredFields.filter { Modifier.isStatic(it.modifiers) && it.type == String::class.java }
             .map { it.also { field -> field.isAccessible = true }.get(null) as String }

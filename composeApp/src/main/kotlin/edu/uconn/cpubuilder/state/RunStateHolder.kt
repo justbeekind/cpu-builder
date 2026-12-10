@@ -104,7 +104,7 @@ class RunStateHolder(
             halted = run?.isHalted(cycle) ?: false,
             running = running,
             speed = speed,
-            stages = run?.computed?.subList(windowStart, cycle + 1)?.mapNotNull { it.stages }.orEmpty(),
+            stages = run?.let { r -> (windowStart..cycle).mapNotNull { r[it].stages } }.orEmpty(),
             stagesFrom = windowStart,
             pipeline = run?.pipeline ?: PipelineStatus.None,
             notice = notice,
@@ -184,7 +184,7 @@ class RunStateHolder(
                 step()
                 if (run.isHalted(cycle) || run[cycle].machine.pc == null) break
                 if (cycle >= limit) {
-                    notice = RUN_LIMIT_NOTICE
+                    if (run.pipeline !is PipelineStatus.Incomplete) notice = RUN_LIMIT_NOTICE
                     break
                 }
             }

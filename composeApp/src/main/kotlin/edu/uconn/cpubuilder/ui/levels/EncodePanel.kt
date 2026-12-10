@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.drop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -134,13 +135,7 @@ private fun TaskRow(index: Int, task: EncodeTask, answer: String, mark: Boolean?
     val shape = RoundedCornerShape(6.dp)
     val field = rememberTextFieldState(answer)
     LaunchedEffect(field) {
-        var last = field.text.toString()
-        snapshotFlow { field.text.toString() }.collect {
-            if (it != last) {
-                last = it
-                send(SessionEvent.EditAnswer(index, it))
-            }
-        }
+        snapshotFlow { field.text.toString() }.drop(1).collect { send(SessionEvent.EditAnswer(index, it)) }
     }
     Column(
         Modifier.fillMaxWidth().border(1.dp, Palette.gridLine, shape).padding(12.dp),

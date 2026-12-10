@@ -61,11 +61,23 @@ class EncodeTest {
         runBlocking { session.awaitSaved() }
         assertTrue(session.state.value.encodeSolved)
         assertTrue(session.state.value.completed)
-        assertNull(session.state.value.verdict)
+        assertNull(session.state.value.result)
         val saved = store.load().levels.getValue("test-encode")
         assertTrue(saved.completed)
         assertNull(saved.best)
         assertNull(saved.board)
+    }
+
+    @Test
+    fun `a completed encode level stays completed in the file after leaving`() {
+        val session = open()
+        for ((i, text) in listOf("0x003100B3", "add x1, x2, x3", "8").withIndex()) {
+            session.send(SessionEvent.EditAnswer(i, text))
+            session.send(SessionEvent.CheckAnswer(i))
+        }
+        session.send(SessionEvent.Leave)
+        runBlocking { session.awaitSaved() }
+        assertTrue(store.load().levels.getValue("test-encode").completed)
     }
 
     @Test

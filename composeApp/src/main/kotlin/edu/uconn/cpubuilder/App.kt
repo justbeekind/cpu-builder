@@ -4,7 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -18,12 +18,11 @@ import edu.uconn.cpubuilder.state.DEFAULT_TICK
 import edu.uconn.cpubuilder.state.RunStateHolder
 import edu.uconn.cpubuilder.state.Screen
 import edu.uconn.cpubuilder.state.SessionHolder
-import edu.uconn.cpubuilder.ui.KeyRouter
+import edu.uconn.cpubuilder.ui.CurrentWorkspace
 import edu.uconn.cpubuilder.ui.LevelMode
 import edu.uconn.cpubuilder.ui.Workbench
 import edu.uconn.cpubuilder.ui.WorkbenchUi
 import edu.uconn.cpubuilder.ui.Workspace
-import edu.uconn.cpubuilder.ui.handleShortcut
 import edu.uconn.cpubuilder.ui.saveAndWait
 import edu.uconn.cpubuilder.ui.levels.LevelSelect
 import kotlinx.coroutines.CoroutineDispatcher
@@ -33,7 +32,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The whole game. The sandbox uses [holder], [ui] and [run] when given. Level screens build their own holders;
- * [onWorkspace] receives each workbench as it opens. [scope], [io] and [tick] let tests run without real threads or time.
+ * [current] is told which workbench is on screen. [scope], [io] and [tick] let tests run without real threads or time.
  */
 @Composable
 fun App(
@@ -42,11 +41,10 @@ fun App(
     run: RunStateHolder? = null,
     start: Screen = Screen.LevelSelect,
     app: AppStateHolder = remember { AppStateHolder(start = start) },
-    keys: KeyRouter = remember { KeyRouter() },
+    current: CurrentWorkspace = remember { CurrentWorkspace() },
     scope: CoroutineScope? = null,
     io: CoroutineDispatcher = Dispatchers.IO,
     tick: suspend (Long) -> Unit = DEFAULT_TICK,
-    onWorkspace: (Workspace) -> Unit = {},
 ) {
     val state by app.state.collectAsState()
     MaterialTheme(colorScheme = darkColorScheme()) {
@@ -57,9 +55,9 @@ fun App(
                     onOpen = { app.send(AppEvent.OpenLevel(it)) },
                     onSandbox = { app.send(AppEvent.OpenSandbox) },
                 )
-                Screen.Sandbox -> SandboxScreen(holder, ui, run, scope, tick, keys, onWorkspace) { app.send(AppEvent.BackToLevels) }
+                Screen.Sandbox -> SandboxScreen(holder, ui, run, scope, tick, current) { app.send(AppEvent.BackToLevels) }
                 is Screen.Playing -> key(screen.levelId) {
-                    LevelScreen(state.levels.first { it.id == screen.levelId }, app, scope, io, tick, keys, onWorkspace)
+                    LevelScreen(state.levels.first { it.id == screen.levelId }, app, scope, io, tick, current)
                 }
             }
         }
@@ -73,8 +71,7 @@ private fun SandboxScreen(
     run: RunStateHolder?,
     scope: CoroutineScope?,
     tick: suspend (Long) -> Unit,
-    keys: KeyRouter,
-    onWorkspace: (Workspace) -> Unit,
+    current: CurrentWorkspace,
     onBack: () -> Unit,
 ) {
     val composeScope = rememberCoroutineScope()
@@ -82,10 +79,7 @@ private fun SandboxScreen(
         val board = holder ?: BoardStateHolder()
         Workspace(board, run ?: RunStateHolder(board.state, scope ?: composeScope, tick = tick), ui ?: WorkbenchUi(), null)
     }
-    SideEffect {
-        onWorkspace(workspace)
-        keys.handler = { handleShortcut(it, workspace.board, workspace.ui) }
-    }
+    ShowsWorkspace(current, workspace)
     Workbench(workspace.board, workspace.run, workspace.ui, onBack = onBack)
 }
 
@@ -96,8 +90,7 @@ private fun LevelScreen(
     scope: CoroutineScope?,
     io: CoroutineDispatcher,
     tick: suspend (Long) -> Unit,
-    keys: KeyRouter,
-    onWorkspace: (Workspace) -> Unit,
+    current: CurrentWorkspace,
 ) {
     val composeScope = rememberCoroutineScope()
     val levelScope = scope ?: composeScope
@@ -107,10 +100,7 @@ private fun LevelScreen(
         Workspace(board, run, WorkbenchUi(), SessionHolder(level, board, run, app.store, levelScope, io))
     }
     val session = checkNotNull(workspace.session)
-    SideEffect {
-        onWorkspace(workspace)
-        keys.handler = { handleShortcut(it, workspace.board, workspace.ui) }
-    }
+    ShowsWorkspace(current, workspace)
 
     fun leaveThen(next: () -> Unit) {
         levelScope.launch {
@@ -132,4 +122,12 @@ private fun LevelScreen(
         },
     )
     Workbench(workspace.board, workspace.run, workspace.ui, level = mode)
+}
+
+@Composable
+private fun ShowsWorkspace(current: CurrentWorkspace, workspace: Workspace) {
+    DisposableEffect(workspace) {
+        current.value = workspace
+        onDispose { if (current.value === workspace) current.value = null }
+    }
 }
