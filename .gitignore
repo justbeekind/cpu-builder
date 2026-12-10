@@ -20,3 +20,10 @@ captures
 node_modules/
 .superpowers/
 assets/*.mp4
+
+# Development notes and Claude Code setup (kept locally, not published)
+CLAUDE.md
+ARCHITECTURE.md
+PROGRESS.md
+TODO.md
+.claude/
