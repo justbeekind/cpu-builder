@@ -9,8 +9,10 @@ data class FieldBreakdown(val funct7: String, val rs2: String, val rs1: String, 
 }
 
 /** The fields of the word the player typed, or null while the text is not a number. */
-fun fieldBreakdown(text: String): FieldBreakdown? {
-    val f = fields(parseNumber(text, bareIsHex = true) ?: return null)
+fun fieldBreakdown(text: String): FieldBreakdown? = parseNumber(text, bareIsHex = true)?.let { fieldBreakdown(it) }
+
+fun fieldBreakdown(word: Int): FieldBreakdown {
+    val f = fields(word)
     fun bits(value: Int, width: Int) = value.toString(2).padStart(width, '0')
     return FieldBreakdown(bits(f.funct7, 7), bits(f.rs2, 5), bits(f.rs1, 5), bits(f.funct3, 3), bits(f.rd, 5), bits(f.opcode, 7))
 }

@@ -40,3 +40,11 @@ compose.desktop {
         }
     }
 }
+
+// Under WSLg, Mesa's default driver cannot give Skia an OpenGL context, so the app falls back to slow CPU rendering.
+// The Direct3D-backed driver works; pick it for `run` unless the caller already chose one.
+tasks.withType<JavaExec>().configureEach {
+    if (System.getenv("WSL_DISTRO_NAME") != null && System.getenv("GALLIUM_DRIVER") == null) {
+        environment("GALLIUM_DRIVER", "d3d12")
+    }
+}

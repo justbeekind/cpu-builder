@@ -32,23 +32,24 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.jetbrains.skia.EncodedImageFormat
 
-private val boardOrigin = Offset(190f, 48f)
+private val boardOrigin = Offset(WorkbenchLayout.partsWidth.value, WorkbenchLayout.topBarHeight.value)
 
 private fun boardPx(x: Float, y: Float) = Offset(boardOrigin.x + 16 * x, boardOrigin.y + 16 * y)
-
-private fun partRowPx(type: String): Offset {
-    val index = Catalog.parts.indexOfFirst { it.name == type }
-    return Offset(100f, 48f + 44 * index + 22)
-}
 
 class WorkbenchTest {
     private val holder = BoardStateHolder()
     private val ui = WorkbenchUi()
-    private val scene = ImageComposeScene(1400, 900, Density(1f)) { App(holder, ui, start = Screen.Sandbox) }
+    private val current = CurrentWorkspace()
+    private val scene = ImageComposeScene(1400, 900, Density(1f)) { App(holder, ui, start = Screen.Sandbox, current = current) }
     private var clock = 0L
 
     @AfterTest
     fun close() = scene.close()
+
+    private fun partRowPx(type: String): Offset {
+        frame()
+        return ui.partRowCenters.getValue(type)
+    }
 
     private fun frame() = scene.render(clock.also { clock += 16_000_000 }).let { scene.render(clock) }
 
@@ -223,7 +224,7 @@ class WorkbenchTest {
         place("Alu", 10, 10)
         click(boardPx(13f, 14f), secondary = true)
         assertTrue(holder.state.value.placements.isEmpty())
-        click(Offset(WorkbenchLayout.leftButtonCenterX("Undo"), 24f))
+        click(Offset(WorkbenchLayout.buttonCenterX("Undo", false, 1400f), WorkbenchLayout.topBarHeight.value / 2))
         assertEquals(setOf("alu1"), holder.state.value.placements.keys)
     }
 
@@ -246,7 +247,7 @@ class WorkbenchTest {
     fun `undo while dragging a just placed block removes it and survives the next frame`() {
         place("Alu", 10, 10)
         dragSteps(boardPx(13f, 14f), boardPx(18f, 16f))
-        assertTrue(handleShortcut(ctrlZ(), holder, ui))
+        assertTrue(handleShortcut(ctrlZ(), checkNotNull(current.value)))
         assertTrue(holder.state.value.placements.isEmpty())
         assertEquals(Gesture.Idle, ui.gesture)
         frame()

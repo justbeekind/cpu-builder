@@ -12,6 +12,7 @@ import edu.uconn.cpubuilder.game.level.Compare
 import edu.uconn.cpubuilder.game.level.LevelLoader
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class DescribeTest {
     private val levels = LevelLoader.loadAll()
@@ -83,7 +84,7 @@ class DescribeTest {
     fun `wiring error reuses the banner wording`() {
         val error = CircuitError.MultipleDrivers(PortRef("pc", "In"), listOf(PortRef("a", "Out"), PortRef("b", "Out")))
         assertEquals(
-            "Wiring error: pc.In is driven by more than one output: a.Out, b.Out",
+            "Wiring error: pc.In is driven by more than one output: a.Out, b.Out. Remove all but one of these wires.",
             describe(Verdict.WiringError(listOf(error)), fetch),
         )
     }
@@ -127,13 +128,15 @@ class DescribeTest {
 
     @Test
     fun `pass reports the score`() {
-        assertEquals(
-            "All 3 tests pass. 41 cycles, CPI 1.00, 18 parts.",
-            describe(Verdict.Pass(Score(41, 1.0, 18)), sum),
-        )
+        assertTrue(fetch.palette.isNotEmpty())
         assertEquals(
             "The test passes. 4 cycles, CPI 1.00, 1 part.",
             describe(Verdict.Pass(Score(4, 1.0, 1)), fetch),
+        )
+        assertTrue(sum.palette.isEmpty(), "a level with no palette does not count parts")
+        assertEquals(
+            "All 3 tests pass. 41 cycles, CPI 1.00.",
+            describe(Verdict.Pass(Score(41, 1.0, 18)), sum),
         )
     }
 

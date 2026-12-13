@@ -25,8 +25,9 @@ import kotlin.test.assertTrue
 
 private const val WINDOW_WIDTH = 1400
 private const val WINDOW_HEIGHT = 900
-private const val BAR_Y = 24f
-private val boardOrigin = Offset(190f, 48f)
+private val DOCK_FROM_BOTTOM = WorkbenchLayout.dockHeight.value + WorkbenchLayout.statusStripHeight.value
+private val BAR_Y = WorkbenchLayout.topBarHeight.value / 2
+private val boardOrigin = Offset(WorkbenchLayout.partsWidth.value, WorkbenchLayout.topBarHeight.value)
 
 class PipelineUiTest {
     private val holder = BoardStateHolder()
@@ -60,12 +61,12 @@ class PipelineUiTest {
         }
     }
 
-    private fun fromRight(label: String) = Offset(WINDOW_WIDTH - WorkbenchLayout.rightButtonCenterFromRight(label), BAR_Y)
+    private fun fromRight(label: String) = Offset(WorkbenchLayout.buttonCenterX(label, false, WINDOW_WIDTH.toFloat()), BAR_Y)
 
     private val loadButton get() = fromRight(WorkbenchLayout.LOAD)
     private val stepButton get() = fromRight("Step")
-    private val pipelineTab = Offset(WorkbenchLayout.DOCK_PIPELINE_TAB_CENTER_X.toFloat(), WINDOW_HEIGHT - 230f + 16f)
-    private val registersTab = Offset(WorkbenchLayout.DOCK_REGISTERS_TAB_CENTER_X.toFloat(), WINDOW_HEIGHT - 230f + 16f)
+    private val pipelineTab = Offset(WorkbenchLayout.dockTabCenterX("Pipeline"), WINDOW_HEIGHT - DOCK_FROM_BOTTOM + 16f)
+    private val registersTab = Offset(WorkbenchLayout.dockTabCenterX("Registers"), WINDOW_HEIGHT - DOCK_FROM_BOTTOM + 16f)
 
     private fun menuRow(row: Int) =
         Offset(WINDOW_WIDTH - WorkbenchLayout.loadMenuRowCenterFromRight(), WorkbenchLayout.loadMenuRowCenterY(row))

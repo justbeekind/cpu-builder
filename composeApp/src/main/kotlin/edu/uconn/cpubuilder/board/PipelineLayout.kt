@@ -29,7 +29,7 @@ private val pipelinedOrigins: Map<String, Cell> = mapOf(
     SingleCycle.BRANCH_ADD to Cell(64, 3),
     SingleCycle.ALU_SRC_MUX to Cell(60, 19),
     SingleCycle.ALU to Cell(67, 16),
-    SingleCycle.ALU_CONTROL to Cell(67, 29),
+    SingleCycle.ALU_CONTROL to Cell(66, 29),
     Pipelined.EX_MEM to Cell(78, 6),
     // MEM
     SingleCycle.BRANCH_AND to Cell(86, 4),
@@ -61,7 +61,7 @@ private val forwardingOrigins: Map<String, Cell> = mapOf(
     Forwarding.FORWARD_B_MUX to Cell(58, 20),
     SingleCycle.ALU_SRC_MUX to Cell(64, 21),
     SingleCycle.ALU to Cell(70, 12),
-    SingleCycle.ALU_CONTROL to Cell(70, 25),
+    SingleCycle.ALU_CONTROL to Cell(69, 25),
     Forwarding.FORWARDING_UNIT to Cell(58, 34),
     Pipelined.EX_MEM to Cell(81, 12),
     // MEM

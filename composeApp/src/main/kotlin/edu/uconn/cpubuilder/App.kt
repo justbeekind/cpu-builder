@@ -1,15 +1,20 @@
 package edu.uconn.cpubuilder
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import edu.uconn.cpubuilder.game.level.Level
 import edu.uconn.cpubuilder.state.AppEvent
 import edu.uconn.cpubuilder.state.AppStateHolder
@@ -19,12 +24,23 @@ import edu.uconn.cpubuilder.state.RunStateHolder
 import edu.uconn.cpubuilder.state.Screen
 import edu.uconn.cpubuilder.state.SessionHolder
 import edu.uconn.cpubuilder.ui.CurrentWorkspace
+import edu.uconn.cpubuilder.ui.HelpSheet
 import edu.uconn.cpubuilder.ui.LevelMode
 import edu.uconn.cpubuilder.ui.Workbench
 import edu.uconn.cpubuilder.ui.WorkbenchUi
 import edu.uconn.cpubuilder.ui.Workspace
-import edu.uconn.cpubuilder.ui.saveAndWait
+import edu.uconn.cpubuilder.ui.frame.WindowChrome
+import edu.uconn.cpubuilder.ui.frame.WindowFrame
 import edu.uconn.cpubuilder.ui.levels.LevelSelect
+import edu.uconn.cpubuilder.ui.saveAndWait
+import edu.uconn.cpubuilder.ui.theme.Crossfade
+import edu.uconn.cpubuilder.ui.theme.FocusMemory
+import edu.uconn.cpubuilder.ui.theme.LocalActionOrigin
+import edu.uconn.cpubuilder.ui.theme.LocalFocusMemory
+import edu.uconn.cpubuilder.ui.theme.Palette
+import edu.uconn.cpubuilder.ui.theme.Presence
+import edu.uconn.cpubuilder.ui.theme.TooltipHostBox
+import edu.uconn.cpubuilder.ui.theme.tracksActionOrigin
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,22 +58,53 @@ fun App(
     start: Screen = Screen.LevelSelect,
     app: AppStateHolder = remember { AppStateHolder(start = start) },
     current: CurrentWorkspace = remember { CurrentWorkspace() },
+    chrome: WindowChrome? = null,
     scope: CoroutineScope? = null,
     io: CoroutineDispatcher = Dispatchers.IO,
     tick: suspend (Long) -> Unit = DEFAULT_TICK,
 ) {
     val state by app.state.collectAsState()
-    MaterialTheme(colorScheme = darkColorScheme()) {
-        Surface {
-            when (val screen = state.screen) {
-                Screen.LevelSelect -> LevelSelect(
-                    state,
-                    onOpen = { app.send(AppEvent.OpenLevel(it)) },
-                    onSandbox = { app.send(AppEvent.OpenSandbox) },
-                )
-                Screen.Sandbox -> SandboxScreen(holder, ui, run, scope, tick, current) { app.send(AppEvent.BackToLevels) }
-                is Screen.Playing -> key(screen.levelId) {
-                    LevelScreen(state.levels.first { it.id == screen.levelId }, app, scope, io, tick, current)
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            background = Palette.bgWindow,
+            surface = Palette.bgWindow,
+            onBackground = Palette.text,
+            onSurface = Palette.text,
+        ),
+    ) {
+        CompositionLocalProvider(LocalActionOrigin provides current.origin, LocalFocusMemory provides remember { FocusMemory() }) {
+            Surface(Modifier.tracksActionOrigin(current.origin)) {
+                TooltipHostBox {
+                    val screen = state.screen
+                    val screens: @Composable () -> Unit = {
+                        Crossfade(screen) { shown ->
+                            when (shown) {
+                                Screen.LevelSelect -> Box(Modifier.fillMaxSize()) {
+                                    LevelSelect(
+                                        state,
+                                        onOpen = { app.send(AppEvent.OpenLevel(it)) },
+                                        onSandbox = { app.send(AppEvent.OpenSandbox) },
+                                        onHelp = { current.levelSelectHelp = true },
+                                    )
+                                    Presence(current.levelSelectHelp) { HelpSheet { current.levelSelectHelp = false } }
+                                }
+                                Screen.Sandbox -> SandboxScreen(holder, ui, run, scope, tick, current) { app.send(AppEvent.BackToLevels) }
+                                is Screen.Playing -> key(shown.levelId) {
+                                    LevelScreen(state.levels.first { it.id == shown.levelId }, app, scope, io, tick, current)
+                                }
+                            }
+                        }
+                    }
+                    if (chrome == null) {
+                        screens()
+                    } else {
+                        val context = when (screen) {
+                            Screen.LevelSelect -> "Levels"
+                            Screen.Sandbox -> "Sandbox"
+                            is Screen.Playing -> state.levels.first { it.id == screen.levelId }.title
+                        }
+                        WindowFrame(chrome, context, screens)
+                    }
                 }
             }
         }
@@ -77,7 +124,7 @@ private fun SandboxScreen(
     val composeScope = rememberCoroutineScope()
     val workspace = remember {
         val board = holder ?: BoardStateHolder()
-        Workspace(board, run ?: RunStateHolder(board.state, scope ?: composeScope, tick = tick), ui ?: WorkbenchUi(), null)
+        Workspace(board, run ?: RunStateHolder(board.state, scope ?: composeScope, tick = tick), ui ?: WorkbenchUi(), null, current.origin)
     }
     ShowsWorkspace(current, workspace)
     Workbench(workspace.board, workspace.run, workspace.ui, onBack = onBack)
@@ -97,7 +144,7 @@ private fun LevelScreen(
     val workspace = remember {
         val board = BoardStateHolder()
         val run = RunStateHolder(board.state, levelScope, initialSource = "", tick = tick)
-        Workspace(board, run, WorkbenchUi(), SessionHolder(level, board, run, app.store, levelScope, io))
+        Workspace(board, run, WorkbenchUi(), SessionHolder(level, board, run, app.store, levelScope, io), current.origin)
     }
     val session = checkNotNull(workspace.session)
     ShowsWorkspace(current, workspace)
@@ -121,6 +168,7 @@ private fun LevelScreen(
             }
         },
     )
+    workspace.next = mode.onNext.takeIf { nextLevelId() != null }
     Workbench(workspace.board, workspace.run, workspace.ui, level = mode)
 }
 

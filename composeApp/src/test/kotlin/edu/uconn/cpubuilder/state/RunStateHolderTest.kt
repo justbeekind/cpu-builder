@@ -241,4 +241,30 @@ class RunStateHolderTest {
         assertNull(state.machine.registers)
         assertNull(state.machine.toCpuState())
     }
+
+    @Test
+    fun `reset program keeps the replaced text until the player edits, undoes or dismisses`() {
+        val starter = "add x1, x1, x1"
+        run.send(RunEvent.LoadProgram("sub x1, x1, x1"))
+        run.send(RunEvent.ResetProgram(starter))
+        assertEquals(starter, state.source)
+        assertEquals("sub x1, x1, x1", state.programReset)
+        assertEquals(1, state.programVersion - 1, "the editor is told the text changed from outside")
+        run.send(RunEvent.UndoProgramReset)
+        assertEquals("sub x1, x1, x1", state.source)
+        assertNull(state.programReset)
+
+        run.send(RunEvent.ResetProgram(starter))
+        run.send(RunEvent.EditProgram("or x1, x1, x1"))
+        assertNull(state.programReset, "the next edit ends the offer")
+        run.send(RunEvent.UndoProgramReset)
+        assertEquals("or x1, x1, x1", state.source, "nothing to undo any more")
+
+        run.send(RunEvent.ResetProgram(starter))
+        run.send(RunEvent.DismissProgramReset)
+        assertNull(state.programReset)
+        assertEquals(starter, state.source)
+        run.send(RunEvent.ResetProgram(starter))
+        assertNull(state.programReset, "resetting an unchanged program raises nothing")
+    }
 }

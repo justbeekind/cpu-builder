@@ -43,7 +43,8 @@ import org.jetbrains.skia.EncodedImageFormat
 
 private const val WIDTH = 1400
 private const val HEIGHT = 900
-private const val BAR_Y = 24f
+private val DOCK_FROM_BOTTOM = WorkbenchLayout.dockHeight.value + WorkbenchLayout.statusStripHeight.value
+private val BAR_Y = WorkbenchLayout.topBarHeight.value / 2
 
 @OptIn(InternalComposeUiApi::class)
 class ReviewFixesUiTest {
@@ -75,7 +76,7 @@ class ReviewFixesUiTest {
 
     // Mirrors Window(onKeyEvent): the shortcut handler sees only events that no focused node consumed.
     private fun send(event: KeyEvent) =
-        (checkNotNull(scene).sendKeyEvent(event) || (current.value?.let { handleShortcut(event, it.board, it.ui) } ?: false)).also { frame() }
+        (checkNotNull(scene).sendKeyEvent(event) || (current.value?.let { handleShortcut(event, it) } ?: false)).also { frame() }
 
     private fun ctrlZ() = KeyEvent(Key.Z, KeyEventType.KeyDown, isCtrlPressed = true)
 
@@ -88,9 +89,9 @@ class ReviewFixesUiTest {
     }
 
     private fun fromRight(label: String, level: Boolean = false) =
-        Offset(WIDTH - WorkbenchLayout.rightButtonCenterFromRight(label, level), BAR_Y)
+        Offset(WorkbenchLayout.buttonCenterX(label, level, WIDTH.toFloat()), BAR_Y)
 
-    private val editor = Offset(300f, HEIGHT - 230f + 32f + 10f + 6f + 7f)
+    private val editor = Offset(300f, HEIGHT - DOCK_FROM_BOTTOM + WorkbenchLayout.dockTabHeight.value + 12f + 7f)
 
     private class Sandbox(val holder: BoardStateHolder, val run: RunStateHolder, val ui: WorkbenchUi)
 
@@ -152,7 +153,7 @@ class ReviewFixesUiTest {
         val status = box.run.state.value.pipeline
         assertTrue(status is PipelineStatus.Incomplete)
         assertEquals(listOf("IF/ID"), status.duplicated.map { it.label })
-        click(Offset(WorkbenchLayout.DOCK_PIPELINE_TAB_CENTER_X.toFloat(), HEIGHT - 230f + 16f))
+        click(Offset(WorkbenchLayout.dockTabCenterX("Pipeline"), HEIGHT - DOCK_FROM_BOTTOM + 16f))
         click(fromRight("Step"))
         click(fromRight("Step"))
         assertEquals(2, box.run.state.value.cycle)
@@ -162,10 +163,10 @@ class ReviewFixesUiTest {
 
     private val all = LevelLoader.loadAll()
 
-    private fun levelSelect(problems: List<String> = emptyList()): AppStateHolder {
+    private fun levelSelect(problems: List<String> = emptyList(), height: Int = HEIGHT): AppStateHolder {
         store.save(SaveFile(all.associate { it.id to LevelProgress(completed = true) }))
         val app = AppStateHolder(all, store, problems = problems)
-        scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) {
+        scene = ImageComposeScene(WIDTH, height, Density(1f)) {
             App(app = app, scope = scope, io = Dispatchers.Unconfined, tick = { }, current = current)
         }
         frame()
@@ -181,10 +182,11 @@ class ReviewFixesUiTest {
 
     @Test
     fun `scrolling the level list reaches the last era and opens its level`() {
-        val app = levelSelect()
+        val short = 700
+        val app = levelSelect(height = short)
         val perEra = all.groupingBy { it.era }.eachCount()
         val content = (1..6).sumOf { LevelSelectLayout.eraHeight(perEra[it] ?: 0, WIDTH) }
-        val viewport = HEIGHT - LevelSelectLayout.HEADER
+        val viewport = short - LevelSelectLayout.HEADER
         assertTrue(content > viewport)
         scrollDown()
         screenshot("level-select-bottom")
@@ -246,7 +248,7 @@ class ReviewFixesUiTest {
     fun `going back to the level select leaves no workspace for shortcuts or closing`() {
         val (app, ws) = openLevel("3-4-sum-array")
         assertTrue(current.value === ws)
-        click(Offset(WorkbenchLayout.leftButtonCenterX(WorkbenchLayout.LEVELS, levelMode = true), BAR_Y))
+        click(Offset(WorkbenchLayout.buttonCenterX(WorkbenchLayout.LEVELS, true, WIDTH.toFloat()), BAR_Y))
         assertEquals(Screen.LevelSelect, app.state.value.screen)
         assertEquals(null, current.value)
     }
@@ -254,7 +256,7 @@ class ReviewFixesUiTest {
     @Test
     fun `ctrl z works after a top bar click that follows typing in the program editor`() {
         val (_, ws) = openLevel("3-4-sum-array")
-        click(Offset(300f, HEIGHT - 230f + 90f))
+        click(Offset(300f, HEIGHT - DOCK_FROM_BOTTOM + 90f))
         assertTrue(ws.ui.textFocused)
         val start = ws.board.state.value
         ws.board.send(BoardEvent.RemoveWire(start.wires.first()))
@@ -267,7 +269,7 @@ class ReviewFixesUiTest {
     }
 
     @Test
-    fun `the board notice and the run notice stack in one column below the top bar`() {
+    fun `the board message stays on the board while the run notice moves to the status strip`() {
         val (_, ws) = openLevel("3-4-sum-array")
         ws.run.send(RunEvent.LoadProgram("loop: beq x0, x0, loop"))
         click(fromRight(WorkbenchLayout.RUN, level = true))

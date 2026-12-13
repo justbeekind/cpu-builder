@@ -19,7 +19,7 @@
     {"id": "registers", "part": "RegisterFileWriteFirst", "x": 39, "y": 20, "locked": true},
     {"id": "immGen", "part": "ImmGen", "x": 39, "y": 34, "locked": true},
     {"id": "aluSrcMux", "part": "Mux", "x": 60, "y": 19, "locked": true},
-    {"id": "aluControl", "part": "AluControl", "x": 67, "y": 29, "locked": true},
+    {"id": "aluControl", "part": "AluControl", "x": 66, "y": 29, "locked": true},
     {"id": "alu", "part": "Alu", "x": 67, "y": 16, "locked": true},
     {"id": "branchAdd", "part": "Adder", "x": 64, "y": 3, "locked": true},
     {"id": "branchAnd", "part": "AndGate", "x": 86, "y": 4, "locked": true},

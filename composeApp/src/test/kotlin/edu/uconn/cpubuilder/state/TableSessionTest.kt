@@ -2,11 +2,13 @@ package edu.uconn.cpubuilder.state
 
 import edu.uconn.cpubuilder.ALU_BLANK
 import edu.uconn.cpubuilder.MAIN_BLANK
+import edu.uconn.cpubuilder.board.Cell
 import edu.uconn.cpubuilder.core.components.AluControl
 import edu.uconn.cpubuilder.core.components.MainControl
 import edu.uconn.cpubuilder.game.bench.Difference
 import edu.uconn.cpubuilder.game.bench.Verdict
 import edu.uconn.cpubuilder.game.level.Level
+import edu.uconn.cpubuilder.game.level.LevelLoader
 import edu.uconn.cpubuilder.game.progress.SaveStore
 import edu.uconn.cpubuilder.tableLevel
 import java.nio.file.Files
@@ -63,7 +65,7 @@ class TableSessionTest {
         val open = open(tableLevel("control", MAIN_BLANK))
         assertEquals(4, open.table.view.rows.size)
         assertTrue(open.table.view.rows.all { it.editable })
-        assertEquals(List(7) { "X" }, open.table.view.rows[1].cells)
+        assertEquals(List(7) { "" }, open.table.view.rows[1].cells)
         assertEquals(open.table.component, open.component)
         assertTrue(open.board.state.value.placements.getValue("control").locked)
         assertFalse(open.board.state.value.canUndo)
@@ -89,7 +91,42 @@ class TableSessionTest {
         assertTrue(open.board.state.value.canUndo)
         open.session.send(SessionEvent.CycleCell(0, 99))
         open.board.send(BoardEvent.Undo)
+        assertEquals("", open.table.view.rows[0].cells[2])
+    }
+
+    @Test
+    fun `undo and redo bring back a don't care cell that was clicked to blank`() {
+        val open = open(tableLevel("control", MAIN_BLANK))
+        open.set(0, 2, "X")
+        open.session.send(SessionEvent.CycleCell(0, 2))
+        assertEquals("", open.table.view.rows[0].cells[2])
+        open.board.send(BoardEvent.Undo)
         assertEquals("X", open.table.view.rows[0].cells[2])
+        open.board.send(BoardEvent.Redo)
+        assertEquals("", open.table.view.rows[0].cells[2])
+        open.board.send(BoardEvent.Undo)
+        open.board.send(BoardEvent.Undo)
+        assertEquals("1", open.table.view.rows[0].cells[2])
+    }
+
+    @Test
+    fun `reset level blanks a table that held don't care cells`() {
+        val open = open(tableLevel("control", MAIN_BLANK))
+        open.set(0, 2, "X")
+        assertFalse(open.board.state.value.atBaseline)
+        open.board.send(BoardEvent.ResetLevel)
+        assertEquals("", open.table.view.rows[0].cells[2])
+        open.board.send(BoardEvent.Undo)
+        assertEquals("X", open.table.view.rows[0].cells[2])
+    }
+
+    @Test
+    fun `cycling a cell past the last value shows don't care and one more click blanks it again`() {
+        val open = open(tableLevel("control", MAIN_BLANK))
+        repeat(3) { open.session.send(SessionEvent.CycleCell(0, 2)) }
+        assertEquals("X", open.table.view.rows[0].cells[2])
+        open.session.send(SessionEvent.CycleCell(0, 2))
+        assertEquals("", open.table.view.rows[0].cells[2])
     }
 
     @Test
@@ -143,7 +180,7 @@ class TableSessionTest {
         assertEquals("1", open(tableLevel("control", MAIN_BLANK)).table.view.rows[3].cells[5])
         val other = open(tableLevel("control", listOf("0000011")))
         assertEquals(1, other.table.view.rows.count { it.editable })
-        assertEquals(List(7) { "X" }, other.table.view.rows[1].cells)
+        assertEquals(List(7) { "" }, other.table.view.rows[1].cells)
     }
 
     @Test
@@ -158,6 +195,27 @@ class TableSessionTest {
         assertEquals(AluControl.LECTURE_TABLE, (open.component as AluControl).table)
         open.session.send(SessionEvent.RunTests)
         assertIs<Verdict.Pass>(open.state.result?.verdict)
+    }
+
+    @Test
+    fun `an alu control block can be unlocked and moved and the level still saves loads and passes`() {
+        val level = LevelLoader.loadAll().first { it.id == "2-1-alu-control" }
+        val first = open(level)
+        first.board.send(BoardEvent.ToggleLock("aluControl"))
+        first.board.send(BoardEvent.MoveComponent("aluControl", Cell(300, 300)))
+        assertEquals(Cell(300, 300), first.board.state.value.placements.getValue("aluControl").origin)
+        first.fillLikeTheLecture(aluGoal)
+        first.session.send(SessionEvent.RunTests)
+        runBlocking { first.session.awaitSaved() }
+
+        val again = open(level)
+        val block = again.board.state.value.placements.getValue("aluControl")
+        assertEquals(Cell(300, 300), block.origin)
+        assertTrue(block.locked)
+        assertFalse(block.lockOpen)
+        assertEquals(first.table.view, again.table.view)
+        again.session.send(SessionEvent.RunTests)
+        assertIs<Verdict.Pass>(again.state.result?.verdict)
     }
 
     @Test

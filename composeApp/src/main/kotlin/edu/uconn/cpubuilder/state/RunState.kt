@@ -47,7 +47,14 @@ data class RunState(
     val pipeline: PipelineStatus = PipelineStatus.None,
     /** Why the last automatic run stopped before the program finished; null otherwise. */
     val notice: String? = null,
+    /** What produced this state, so the board knows whether a changed value should flash. */
+    val advance: Advance = Advance.None,
+    /** The program text "Reset program" replaced, kept until the player edits again, undoes the reset or dismisses it; null otherwise. */
+    val programReset: String? = null,
 )
+
+/** How the cycle moved to reach a [RunState]: by a Step or Step back, by the automatic run, or not at all (restart, edit, new circuit). */
+enum class Advance { None, Manual, Auto }
 
 val RUN_SPEEDS = listOf(1, 4, 16, 64)
 
@@ -62,6 +69,13 @@ sealed interface RunEvent {
 
     /** Replace the program from outside the editor (level start, "Reset program"). */
     data class LoadProgram(val source: String) : RunEvent
+
+    /** Replace the program with [starter] and keep the text it replaced in [RunState.programReset]. Ignored when the program already is [starter]. */
+    data class ResetProgram(val starter: String) : RunEvent
+
+    /** Put back the text a [ResetProgram] replaced. */
+    data object UndoProgramReset : RunEvent
+    data object DismissProgramReset : RunEvent
     data object Step : RunEvent
     data object StepBack : RunEvent
     data object Reset : RunEvent
