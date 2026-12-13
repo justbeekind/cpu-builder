@@ -14,32 +14,26 @@ import edu.uconn.cpubuilder.game.level.LevelKind
 import edu.uconn.cpubuilder.game.level.startState
 import java.util.Locale
 
-fun wiringErrorText(error: CircuitError): String = "Wiring error: " + when (error) {
-    is CircuitError.CombinationalLoop ->
-        "these outputs feed each other with no register in between: " + error.path.joinToString(" → ") + " → …"
-    is CircuitError.WidthMismatch ->
-        "${error.wire.from} is ${error.fromWidth} bits wide but ${error.wire.to} takes ${error.toWidth} bits."
-    is CircuitError.MultipleDrivers ->
-        "${error.input} is driven by more than one output: " + error.drivers.joinToString(", ")
-    is CircuitError.UnknownPort -> "${error.ref} is not a port on this board."
-}
+fun wiringErrorText(error: CircuitError, names: ComponentNames = ComponentNames.Raw): String =
+    "Wiring error: " + wiringProblem(error, emptyList(), names).text
 
 private fun hex(value: Int) = "0x%08X".format(value)
 
 private fun count(n: Int, noun: String) = "$n $noun" + if (n == 1) "" else "s"
 
 /** The verdict in plain language, for the contract panel. */
-fun describe(verdict: Verdict, level: Level): String = when (verdict) {
+fun describe(verdict: Verdict, level: Level, names: ComponentNames = ComponentNames.Raw): String = when (verdict) {
     is Verdict.Pass -> {
         val score = verdict.score
         val tests = if (level.tests.size == 1) "The test passes." else "All ${level.tests.size} tests pass."
-        "$tests ${count(score.cycles, "cycle")}, CPI ${String.format(Locale.ROOT, "%.2f", score.cpi)}, ${count(score.parts, "part")}."
+        val parts = if (level.palette.isEmpty()) "" else ", ${count(score.parts, "part")}"
+        "$tests ${count(score.cycles, "cycle")}, CPI ${String.format(Locale.ROOT, "%.2f", score.cpi)}$parts."
     }
     is Verdict.Fail -> when (verdict.difference) {
         is Difference.MissingPart -> differenceText(verdict.difference)
         else -> "Test \"${verdict.test}\": ${whereText(verdict, level)} ${differenceText(verdict.difference)}"
     }
-    is Verdict.WiringError -> wiringErrorText(verdict.errors.first())
+    is Verdict.WiringError -> wiringErrorText(verdict.errors.first(), names)
     is Verdict.ProgramError -> verdict.errors.first().let { "Line ${it.line}: ${it.message}" }
     is Verdict.NotAllowed -> "`${verdict.mnemonic}` is not allowed in this level (line ${verdict.line})."
     is Verdict.TooLong -> "Your program is ${count(verdict.actual, "instruction")} long; the limit is ${verdict.limit}."

@@ -2,11 +2,14 @@ package edu.uconn.cpubuilder.state
 
 import edu.uconn.cpubuilder.board.BoardLayout
 import edu.uconn.cpubuilder.board.Placement
+import edu.uconn.cpubuilder.core.asm.AssemblyResult
+import edu.uconn.cpubuilder.core.asm.assemble
 import edu.uconn.cpubuilder.core.circuit.Circuit
 import edu.uconn.cpubuilder.core.circuit.Wire
 import edu.uconn.cpubuilder.core.components.DataMemory
 import edu.uconn.cpubuilder.core.components.Pc
 import edu.uconn.cpubuilder.core.components.RegisterFile
+import edu.uconn.cpubuilder.core.cpu.ReferenceCpu
 import edu.uconn.cpubuilder.game.bench.Difference
 import edu.uconn.cpubuilder.game.bench.Score
 import edu.uconn.cpubuilder.game.bench.TestBench
@@ -52,7 +55,7 @@ class SessionHolder(
     /** What the player can edit that changes the circuit's behaviour; a verdict is only valid for one key. */
     private data class EditKey(val circuit: Circuit, val source: String?)
 
-    private data class SaveKey(val placements: Map<String, Placement>, val wires: List<Wire>, val source: String?)
+    private data class SaveKey(val placements: Map<String, Placement>, val wires: List<Wire>, val table: List<String>?, val source: String?)
 
     private val saveLock = Mutex()
     private var saveJob: Job? = null
@@ -84,9 +87,10 @@ class SessionHolder(
             val saved = progress?.board?.toBoardLayout(level) ?: fresh
             val table = level.tableFor(saved, progress?.table)
             mutableState.update { it.copy(table = table) }
-            val start = fresh.withTable(level.tableFor(fresh, null))
+            val startTable = level.tableFor(fresh, null)
+            val start = fresh.withTable(startTable)
             val layout = saved.withTable(table)
-            board.send(BoardEvent.Open(layout, level.paletteCounts(), baseline = start))
+            board.send(BoardEvent.Open(layout, level.paletteCounts(), baseline = start, tableSaved = table?.saved(), baselineTableSaved = startTable?.saved()))
             if (level.kind == LevelKind.PROGRAM) {
                 run.send(RunEvent.LoadProgram(progress?.program ?: level.program!!.starter))
             }
@@ -110,10 +114,7 @@ class SessionHolder(
         return copy(placements = placements.map { if (it.id == tableBlock) it.copy(component = table.component) else it })
     }
 
-    private fun currentTable(): ControlTable? {
-        val component = board.state.value.placements[tableBlock ?: return null]?.component ?: return null
-        return mutableState.value.table?.withComponent(component)
-    }
+    private fun currentTable(): ControlTable? = board.state.value.tableSaved?.let { mutableState.value.table?.withSaved(it) }
 
     private fun syncTable() {
         val table = currentTable() ?: return
@@ -122,7 +123,7 @@ class SessionHolder(
 
     private fun editKey() = EditKey(board.state.value.toCircuit(), run.state.value.source.takeIf { editsProgram })
 
-    private fun saveKey() = SaveKey(board.state.value.placements, board.state.value.wires, run.state.value.source.takeIf { editsProgram })
+    private fun saveKey() = SaveKey(board.state.value.placements, board.state.value.wires, board.state.value.tableSaved, run.state.value.source.takeIf { editsProgram })
 
     private fun onEdited() {
         if (mutableState.value.result != null && verdictKey != editKey()) {
@@ -157,8 +158,9 @@ class SessionHolder(
             }
             is SessionEvent.CycleCell -> {
                 val block = tableBlock ?: return
-                val table = currentTable() ?: return
-                board.send(BoardEvent.ReplaceComponent(block, table.cycle(event.row, event.column).component))
+                val table = currentTable()?.cycle(event.row, event.column) ?: return
+                mutableState.update { it.copy(table = table) }
+                board.send(BoardEvent.ReplaceComponent(block, table.component, table.saved()))
             }
             is SessionEvent.EditAnswer -> {
                 if (event.index !in mutableState.value.answers.indices) return
@@ -168,6 +170,7 @@ class SessionHolder(
             }
             is SessionEvent.CheckAnswer -> checkAnswer(event.index)
             SessionEvent.RunTests -> runTests()
+            SessionEvent.ShowFailure -> showFailure()
             SessionEvent.ShowHint -> mutableState.update {
                 it.copy(hintsShown = minOf(it.hintsShown + 1, level?.hints?.size ?: 0))
             }
@@ -200,6 +203,7 @@ class SessionHolder(
 
     private fun runTests() {
         val level = level ?: return
+        if (run.state.value.assemblyErrors.isNotEmpty()) return
         mutableState.update { it.copy(result = null) }
         flush()
         val key = editKey()
@@ -219,15 +223,38 @@ class SessionHolder(
 
     private fun show(verdict: Verdict, level: Level) {
         var failed = emptySet<String>()
+        var failure: FailurePoint? = null
         if (verdict is Verdict.Fail) {
-            val index = level.tests.indexOfFirst { it.name == verdict.test }
-            loadTest(index)
-            run.send(RunEvent.GoTo(verdict.cycle))
-            mutableState.update { it.copy(selectedTest = index) }
+            showTest(level, verdict)
             failed = blocksFor(verdict.difference)
+            failure = failurePoint(level, verdict)
         }
         verdictKey = editKey()
-        mutableState.update { it.copy(result = VerdictView(verdict, describe(verdict, level), failed)) }
+        val text = describe(verdict, level, boardNames(board.state.value.placements))
+        mutableState.update { it.copy(result = VerdictView(verdict, text, failed, failure)) }
+    }
+
+    private fun showTest(level: Level, fail: Verdict.Fail) {
+        val index = level.tests.indexOfFirst { it.name == fail.test }
+        if (index != mutableState.value.selectedTest) loadTest(index)
+        run.send(RunEvent.GoTo(fail.cycle))
+        mutableState.update { it.copy(selectedTest = index) }
+    }
+
+    private fun showFailure() {
+        val level = level ?: return
+        val fail = mutableState.value.result?.verdict as? Verdict.Fail ?: return
+        showTest(level, fail)
+    }
+
+    /** The instruction the reference CPU is at in the failing cycle, found the same way the verdict text names it. */
+    private fun failurePoint(level: Level, fail: Verdict.Fail): FailurePoint {
+        if (fail.atEnd || fail.difference is Difference.MissingPart || level.kind == LevelKind.PROGRAM) return FailurePoint(fail.cycle, null, null)
+        val test = level.tests.first { it.name == fail.test }
+        val program = (assemble(test.program) as AssemblyResult.Success).program
+        val pc = ReferenceCpu.run(program, test.startState(), level.limits.maxCycles).states.getOrNull(fail.cycle)?.pc
+        val word = program.words.firstOrNull { it.address == pc }
+        return FailurePoint(fail.cycle, word?.line, word?.address)
     }
 
     private fun blocksFor(difference: Difference): Set<String> {

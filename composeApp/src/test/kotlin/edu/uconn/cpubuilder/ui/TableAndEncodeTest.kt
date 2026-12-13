@@ -9,6 +9,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import edu.uconn.cpubuilder.ALU_BLANK
 import edu.uconn.cpubuilder.App
@@ -31,7 +32,7 @@ import edu.uconn.cpubuilder.ui.dock.ControlTableLayout
 import edu.uconn.cpubuilder.ui.levels.ContractCardLayout
 import edu.uconn.cpubuilder.ui.levels.ContractPanelLayout
 import edu.uconn.cpubuilder.ui.levels.LevelSelectLayout
-import edu.uconn.cpubuilder.ui.levels.ResultsLayout
+import edu.uconn.cpubuilder.ui.levels.stayLabel
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -46,6 +47,7 @@ import org.jetbrains.skia.EncodedImageFormat
 
 private const val WIDTH = 1400
 private const val HEIGHT = 900
+private val DOCK_FROM_BOTTOM = WorkbenchLayout.dockHeight.value + WorkbenchLayout.statusStripHeight.value
 
 @OptIn(InternalComposeUiApi::class)
 class TableAndEncodeTest {
@@ -103,13 +105,23 @@ class TableAndEncodeTest {
         pointer(PointerEventType.Release, at)
     }
 
+    /** Clicks the button named [label] wherever the card put it: the results card is as tall as its content. */
+    private fun clickButton(label: String) {
+        fun walk(node: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> = listOf(node) + node.children.flatMap(::walk)
+        val button = checkNotNull(scene).semanticsOwners.flatMap { walk(it.rootSemanticsNode) }.first { node ->
+            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Role) == androidx.compose.ui.semantics.Role.Button &&
+                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().any { it.text == label }
+        }
+        click(button.boundsInWindow.center)
+    }
+
     private val runTests = Offset(
         WIDTH - ContractPanelLayout.WIDTH + ContractPanelLayout.RUN_TESTS_X,
-        HEIGHT - 230f - ContractPanelLayout.RUN_TESTS_FROM_BOTTOM,
+        HEIGHT - DOCK_FROM_BOTTOM - ContractPanelLayout.RUN_TESTS_FROM_BOTTOM,
     )
 
     private fun cell(row: Int, column: Int) =
-        ControlTableLayout.cellCenter(checkNotNull(session.table).view, row, column, HEIGHT)
+        ControlTableLayout.cellCenter(checkNotNull(session.table).view, row, column, HEIGHT - WorkbenchLayout.statusStripHeight.value.toInt())
 
     private fun clickCell(row: Int, column: Int, text: String) {
         repeat(8) { if (checkNotNull(session.table).view.rows[row].cells[column] != text) click(cell(row, column)) }
@@ -127,7 +139,7 @@ class TableAndEncodeTest {
         start(tableLevel("control", MAIN_BLANK))
         val goal = openTable(MainControl(), emptyList(), null)!!.view
         val control = board.placements.getValue("control")
-        assertEquals(List(7) { "X" }, session.table!!.view.rows[1].cells)
+        assertEquals(List(7) { "" }, session.table!!.view.rows[1].cells)
 
         click(cell(0, 2))
         assertEquals(0, (board.placements.getValue("control").component as MainControl).table.getValue(0b0110011).regWrite)
@@ -149,13 +161,19 @@ class TableAndEncodeTest {
                 (ws.ui.boardBounds.top + ring.y + shape.height / 2f * view.cellPx).toInt(),
             ),
         )
-        assertEquals(Triple(0xFF, 0xB4, 0x54), Triple(r, g, b))
+        assertEquals(Triple(0xF0, 0xA6, 0x3A), Triple(r, g, b))
 
         fill(2..3, goal)
         click(runTests)
         assertIs<Verdict.Pass>(session.result?.verdict)
         screenshot("table-level-pass")
-        click(ResultsLayout.keepBuilding(window))
+        fun texts() = checkNotNull(scene).semanticsOwners.flatMap { owner ->
+            fun walk(node: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> = listOf(node) + node.children.flatMap(::walk)
+            walk(owner.rootSemanticsNode).flatMap { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { t -> t.text } }
+        }
+        assertTrue(texts().none { it.equals("cycles", ignoreCase = true) || it == "CPI" }, "a truth table has no cycles or CPI stats")
+        assertTrue(texts().none { " part" in it && "pass" in it }, "and the panel verdict counts no parts: ${texts().filter { "pass" in it }}")
+        clickButton(stayLabel(session.level!!))
         assertTrue(store.load().levels.getValue("test-table-control").completed)
     }
 
@@ -191,7 +209,7 @@ class TableAndEncodeTest {
     fun `encode level takes typed answers marks them and completes`() {
         start(encodeLevel())
         assertEquals(listOf("", "", ""), session.answers)
-        repeat(4) { key(Key.Tab) }
+        repeat(5) { key(Key.Tab) }
         type("0x003100B3")
         assertEquals("0x003100B3", session.answers[0])
         key(Key.Enter)
@@ -207,7 +225,7 @@ class TableAndEncodeTest {
         ws.session!!.send(SessionEvent.CheckAnswer(2))
         assertTrue(session.encodeSolved)
         screenshot("encode-level-done")
-        click(ResultsLayout.nextLevel(window))
+        clickButton("Next level")
         assertEquals(Screen.LevelSelect, app.state.value.screen)
         assertTrue(store.load().levels.getValue("test-encode").completed)
     }

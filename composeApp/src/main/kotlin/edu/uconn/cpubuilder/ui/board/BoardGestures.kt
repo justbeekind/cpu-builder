@@ -3,8 +3,8 @@ package edu.uconn.cpubuilder.ui.board
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import edu.uconn.cpubuilder.board.Cell
-import edu.uconn.cpubuilder.board.Side
 import edu.uconn.cpubuilder.board.Shapes
+import edu.uconn.cpubuilder.board.Side
 import edu.uconn.cpubuilder.board.blockAt
 import edu.uconn.cpubuilder.board.portAt
 import edu.uconn.cpubuilder.board.portCell
@@ -22,9 +22,14 @@ import edu.uconn.cpubuilder.ui.WorkbenchUi
 import kotlin.math.floor
 import kotlin.math.pow
 
-private const val DRAG_SLOP = 4f
 private const val ZOOM_STEP = 1.1f
-const val FIXED_PART_MESSAGE = "This part is fixed in this level"
+const val FIXED_PART_MESSAGE = "This part belongs to the level and cannot be removed"
+const val LOCKED_PART_MESSAGE = "This part is locked. Press L to unlock and move it."
+
+/** Removes the block [id], or says why not when the level fixes it in place. */
+fun removeBlock(holder: BoardStateHolder, ui: WorkbenchUi, id: String) {
+    if (holder.state.value.placements.getValue(id).locked) ui.message = FIXED_PART_MESSAGE else holder.send(BoardEvent.RemoveComponent(id))
+}
 
 private fun snap(value: Float) = floor(value + 0.5f).toInt()
 
@@ -60,9 +65,16 @@ class BoardGestures(
 ) {
     private val state get() = holder.state.value
     private val view get() = ui.transform(unit)
+    private val dragSlop = unit / 4f
 
     fun hover(pos: Offset?) {
-        ui.hover = pos
+        ui.pointer = pos
+        refreshHover()
+    }
+
+    /** Recomputes the hover target from the last pointer position, for when the board or the view moved under a still pointer. */
+    fun refreshHover() {
+        ui.hover = ui.pointer?.let { view.toCell(it) }?.let { hoverTarget(state.placements.values, it.x, it.y) }
     }
 
     fun down(pos: Offset, secondary: Boolean) {
@@ -77,14 +89,13 @@ class BoardGestures(
         val wire = if (block == null) wireAt(paths(), cell.x, cell.y) else null
         if (secondary) {
             when {
-                block != null && state.placements.getValue(block).locked -> ui.message = FIXED_PART_MESSAGE
-                block != null -> holder.send(BoardEvent.RemoveComponent(block))
+                block != null -> removeBlock(holder, ui, block)
                 wire != null -> holder.send(BoardEvent.RemoveWire(wire))
             }
             return
         }
         ui.gesture = when {
-            port != null && port.isOutput -> Gesture.Wiring(port.ref, pos)
+            port != null && port.isOutput -> Gesture.Wiring(port.ref, wireTarget(state, port.ref, cell))
             block != null -> Gesture.PressBlock(block, pos, cell, state.placements.getValue(block).origin)
             wire != null -> Gesture.PressWire(wire, pos)
             else -> Gesture.PressEmpty(pos, ui.pan)
@@ -96,19 +107,19 @@ class BoardGestures(
         ui.gesture = when (val g = ui.live(state)) {
             Gesture.Idle -> g
             is Gesture.PressBlock -> when {
-                (pos - g.startPx).getDistance() <= DRAG_SLOP -> g
-                state.placements.getValue(g.id).locked -> {
-                    ui.message = FIXED_PART_MESSAGE
+                (pos - g.startPx).getDistance() <= dragSlop -> g
+                !state.placements.getValue(g.id).canMove -> {
+                    ui.message = LOCKED_PART_MESSAGE
                     Gesture.Idle
                 }
                 else -> moveBlock(g.id, g.startCell, g.startOrigin, cell)
             }
             is Gesture.MoveBlock -> moveBlock(g.id, g.startCell, g.startOrigin, cell)
-            is Gesture.PressWire -> if ((pos - g.startPx).getDistance() > DRAG_SLOP) Gesture.Idle else g
+            is Gesture.PressWire -> if ((pos - g.startPx).getDistance() > dragSlop) Gesture.Idle else g
             is Gesture.PressEmpty ->
-                if ((pos - g.startPx).getDistance() > DRAG_SLOP) pan(g.startPx, g.startPan, pos) else g
+                if ((pos - g.startPx).getDistance() > dragSlop) pan(g.startPx, g.startPan, pos) else g
             is Gesture.Pan -> pan(g.startPx, g.startPan, pos)
-            is Gesture.Wiring -> g.copy(pointer = pos)
+            is Gesture.Wiring -> wireTarget(state, g.from, cell).let { if (it == g.target) g else g.copy(target = it) }
         }
     }
 
@@ -130,6 +141,7 @@ class BoardGestures(
     }
 
     fun scroll(pos: Offset, deltaY: Float) {
+        ui.viewTouched = true
         ui.apply(view.zoomAbout(pos, ui.zoom * ZOOM_STEP.pow(-deltaY)))
     }
 
@@ -139,6 +151,7 @@ class BoardGestures(
     )
 
     private fun pan(startPx: Offset, startPan: Offset, pos: Offset): Gesture {
+        ui.viewTouched = true
         ui.pan = startPan + (pos - startPx)
         return Gesture.Pan(startPx, startPan)
     }

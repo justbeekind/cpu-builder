@@ -13,12 +13,12 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
     private val mutableState = MutableStateFlow(initial)
     val state: StateFlow<BoardState> = mutableState
 
-    private data class Snapshot(val placements: Map<String, Placement>, val wires: List<Wire>)
+    private data class Snapshot(val placements: Map<String, Placement>, val wires: List<Wire>, val tableSaved: List<String>?)
 
     private val undoStack = ArrayDeque<Snapshot>()
     private val redoStack = ArrayDeque<Snapshot>()
 
-    private fun BoardState.snapshot() = Snapshot(placements, wires)
+    private fun BoardState.snapshot() = Snapshot(placements, wires, tableSaved)
 
     private fun BoardState.withHistoryFlags() = copy(canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty())
 
@@ -38,6 +38,7 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
         mutableState.value = current.copy(
             placements = snapshot.placements,
             wires = snapshot.wires,
+            tableSaved = snapshot.tableSaved,
             selection = selection,
             notice = null,
         ).withHistoryFlags()
@@ -68,11 +69,21 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
 
             is BoardEvent.MoveComponent -> {
                 val placement = current.placements[event.id] ?: return
-                if (placement.locked || placement.origin == event.origin) return
+                if (!placement.canMove || placement.origin == event.origin) return
                 if (!footprintFits(current.placements.values, placement.component, event.origin, ignoreId = event.id)) return
                 commit(
                     current.copy(
                         placements = current.placements + (event.id to placement.copy(origin = event.origin)),
+                        notice = null,
+                    ),
+                )
+            }
+
+            is BoardEvent.ToggleLock -> {
+                val placement = current.placements[event.id]?.takeIf { it.locked } ?: return
+                commit(
+                    current.copy(
+                        placements = current.placements + (event.id to placement.copy(lockOpen = !placement.lockOpen)),
                         notice = null,
                     ),
                 )
@@ -116,8 +127,15 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
                 val placement = current.placements[event.id] ?: return
                 val old = placement.component
                 val new = event.component
-                if (new == old || new.type != old.type || new.inputs != old.inputs || new.outputs != old.outputs) return
-                commit(current.copy(placements = current.placements + (event.id to placement.copy(component = new)), notice = null))
+                if (new.type != old.type || new.inputs != old.inputs || new.outputs != old.outputs) return
+                if (new == old && event.tableSaved == current.tableSaved) return
+                commit(
+                    current.copy(
+                        placements = current.placements + (event.id to placement.copy(component = new)),
+                        tableSaved = event.tableSaved,
+                        notice = null,
+                    ),
+                )
             }
 
             is BoardEvent.RemoveWire -> {
@@ -131,7 +149,7 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
             BoardEvent.Clear -> {
                 val kept = current.placements.filterValues { it.locked }
                 if (kept.size == current.placements.size && current.wires.isEmpty()) return
-                commit(current.copy(placements = kept, wires = emptyList(), selection = null, notice = null))
+                commit(current.copy(placements = kept, wires = emptyList(), selection = null, notice = "Board cleared"))
             }
 
             BoardEvent.ResetLevel -> {
@@ -140,8 +158,9 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
                     current.copy(
                         placements = current.baselinePlacements,
                         wires = current.baselineWires,
+                        tableSaved = current.baselineTableSaved,
                         selection = null,
-                        notice = null,
+                        notice = "Level reset",
                     ),
                 )
             }
@@ -153,7 +172,7 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
                         placements = event.layout.placements.associateBy { it.id },
                         wires = event.layout.wires,
                         selection = null,
-                        notice = null,
+                        notice = "Board replaced",
                     ),
                 )
             }
@@ -170,6 +189,8 @@ class BoardStateHolder(initial: BoardState = BoardState()) {
                     palette = event.palette,
                     baselinePlacements = event.baseline.placements.associateBy { it.id },
                     baselineWires = event.baseline.wires,
+                    tableSaved = event.tableSaved,
+                    baselineTableSaved = event.baselineTableSaved,
                 ).withHistoryFlags()
             }
 

@@ -156,6 +156,25 @@ class BoardStateHolderTest {
     }
 
     @Test
+    fun everyKindOfBoardEditDismissesTheNotice() {
+        val edits = listOf<(BoardStateHolder) -> Unit>(
+            { it.send(BoardEvent.PlaceComponent("Adder", Cell(40, 0))) },
+            { it.send(BoardEvent.MoveComponent("pc1", Cell(10, 20))) },
+            { it.send(BoardEvent.ConnectPorts(PortRef("pc1", "Out"), PortRef("adder1", "A"))) },
+        )
+        for (edit in edits) {
+            val board = BoardStateHolder()
+            board.send(BoardEvent.PlaceComponent("Mux", Cell(0, 0)))
+            board.send(BoardEvent.PlaceComponent("Pc", Cell(10, 0)))
+            board.send(BoardEvent.PlaceComponent("Adder", Cell(20, 0)))
+            board.send(BoardEvent.RemoveComponent("mux1"))
+            assertEquals("Mux removed", board.state.value.notice)
+            edit(board)
+            assertNull(board.state.value.notice, "an accepted edit clears the notice")
+        }
+    }
+
+    @Test
     fun noticeClearsOnAcceptedEdits() {
         place("Mux", 0)
         holder.send(BoardEvent.RemoveComponent("mux1"))

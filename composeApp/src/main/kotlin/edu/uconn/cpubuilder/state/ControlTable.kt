@@ -22,8 +22,8 @@ sealed class ControlTable {
     /** The table with the cell advanced to its next value, or this table when that cell is not the player's to edit. */
     abstract fun cycle(row: Int, column: Int): ControlTable
 
-    /** The same task with [component] as the player's current block. */
-    abstract fun withComponent(component: Component<*>): ControlTable
+    /** The same task with the player's rows as [saved] holds them; this table when [saved] does not fit it. */
+    abstract fun withSaved(saved: List<String>): ControlTable
 
     /** One line per blank row, in the order the level lists them. [openTable] reads it back. */
     abstract fun saved(): List<String>
@@ -35,7 +35,11 @@ sealed class ControlTable {
  */
 fun openTable(original: Component<*>, blank: List<String>, saved: List<String>?): ControlTable? {
     val cleared = when (original) {
-        is MainControl -> MainControlTable(original, blank.map { it.toInt(2) }, original.clearRows(blank.map { it.toInt(2) }))
+        is MainControl -> {
+            val opcodes = blank.map { it.toInt(2) }
+            val columns = if (original.extended) 9 else 7
+            MainControlTable(original, opcodes, original.clearRows(opcodes), opcodes.flatMap { opcode -> (0 until columns).map { opcode to it } }.toSet())
+        }
         is AluControl -> AluControlTable(original, blank, original.clearRows(blank))
         else -> return null
     }
@@ -49,9 +53,14 @@ private fun MainControl.clearRows(opcodes: List<Int>) = copy(table = table.mapVa
 private fun AluControl.clearRows(patterns: List<String>) =
     copy(table = table.map { if (it.pattern in patterns) it.copy(operation = null) else it })
 
-private fun next(value: Int?, max: Int): Int? = if (value == null) 0 else if (value == max) null else value + 1
+private fun next(value: Int, max: Int): Int? = if (value == max) null else value + 1
 
 private fun cellText(value: Int?, bits: Int): String = value?.toString(2)?.padStart(bits, '0') ?: "X"
+
+/** A main-control cell: [row] is the opcode, [column] the signal. */
+private typealias Cell = Pair<Int, Int>
+
+private const val BLANK_MARK = "-"
 
 private fun opcodeBits(opcode: Int) = opcode.toString(2).padStart(7, '0')
 
@@ -75,6 +84,8 @@ data class MainControlTable(
     private val original: MainControl,
     private val blank: List<Int>,
     private val current: MainControl,
+    /** Cells of the blank rows the player has not set yet. A cell set to don't-care holds null like a blank one but is not in here. */
+    private val unset: Set<Cell>,
 ) : ControlTable() {
     private val columns = if (original.extended) 9 else 7
 
@@ -88,7 +99,7 @@ data class MainControlTable(
             val name = if (opcode == 0b1100011 && original.extended) "beq/bne" else OPCODE_NAMES[opcode]
             TableRowView(
                 listOfNotNull(name, opcodeBits(opcode)).joinToString(" "),
-                row.cells(columns).mapIndexed { column, value -> cellText(value, bits(column)) },
+                row.cells(columns).mapIndexed { column, value -> if ((opcode to column) in unset) "" else cellText(value, bits(column)) },
                 opcode in blank,
             )
         },
@@ -99,28 +110,45 @@ data class MainControlTable(
         val opcode = current.table.keys.elementAtOrNull(row)?.takeIf { it in blank } ?: return this
         if (column !in 0 until columns) return this
         val cells = current.table.getValue(opcode).cells(columns).toMutableList()
-        cells[column] = next(cells[column], (1 shl bits(column)) - 1)
-        return copy(current = current.copy(table = current.table + (opcode to rowOf(cells))))
+        val cell = opcode to column
+        val value = cells[column]
+        val following = when {
+            cell in unset -> 0
+            value == null -> null
+            else -> next(value, (1 shl bits(column)) - 1)
+        }
+        cells[column] = following
+        val nowUnset = when {
+            cell in unset -> unset - cell
+            value == null -> unset + cell
+            else -> unset
+        }
+        return copy(current = current.copy(table = current.table + (opcode to rowOf(cells))), unset = nowUnset)
     }
 
-    override fun withComponent(component: Component<*>) = copy(current = component as MainControl)
+    override fun withSaved(saved: List<String>): MainControlTable = restore(saved) ?: this
 
     override fun saved() = blank.map { opcode ->
-        opcodeBits(opcode) + ":" + current.table.getValue(opcode).cells(columns).joinToString(",") { it?.toString() ?: "X" }
+        opcodeBits(opcode) + ":" + current.table.getValue(opcode).cells(columns).withIndex().joinToString(",") { (column, value) ->
+            if ((opcode to column) in unset) BLANK_MARK else value?.toString() ?: "X"
+        }
     }
 
     fun restore(saved: List<String>): MainControlTable? {
         if (saved.size != blank.size) return null
         var table = current
+        var unset = this.unset
         for ((opcode, line) in blank.zip(saved)) {
             val (key, values) = line.split(':').takeIf { it.size == 2 } ?: return null
             if (key != opcodeBits(opcode)) return null
-            val cells = values.split(',').map { if (it == "X") null else it.toIntOrNull() ?: return null }
+            val texts = values.split(',')
+            val cells = texts.map { if (it == "X" || it == BLANK_MARK) null else it.toIntOrNull() ?: return null }
             if (cells.size != columns) return null
+            texts.forEachIndexed { column, text -> if (text == BLANK_MARK) unset += opcode to column else unset -= opcode to column }
             if (cells.withIndex().any { (column, value) -> value != null && value !in 0 until (1 shl bits(column)) }) return null
             table = table.copy(table = table.table + (opcode to rowOf(cells)))
         }
-        return copy(current = table)
+        return copy(current = table, unset = unset)
     }
 }
 
@@ -147,7 +175,7 @@ data class AluControlTable(
         return copy(current = current.copy(table = current.table.mapIndexed { i, it -> if (i == row) AluControlRow(it.pattern, following) else it }))
     }
 
-    override fun withComponent(component: Component<*>) = copy(current = component as AluControl)
+    override fun withSaved(saved: List<String>): AluControlTable = restore(saved) ?: this
 
     override fun saved() = blank.map { pattern ->
         pattern + ":" + (current.table.first { it.pattern == pattern }.operation?.let { cellText(it, 4) } ?: "X")

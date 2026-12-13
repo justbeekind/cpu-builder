@@ -10,14 +10,20 @@ import edu.uconn.cpubuilder.core.components.Catalog
 fun partName(component: Component<*>): String =
     Catalog.parts.firstOrNull { it.create() == component }?.name ?: component.type
 
-/** [part] is the Catalog name the block was made from. A [locked] block cannot be moved or removed. */
+/**
+ * [part] is the Catalog name the block was made from. A [locked] block belongs to the level and cannot be removed;
+ * it can be moved only while its lock is open ([lockOpen]).
+ */
 data class Placement(
     val id: String,
     val component: Component<*>,
     val origin: Cell,
     val part: String = partName(component),
     val locked: Boolean = false,
-)
+    val lockOpen: Boolean = false,
+) {
+    val canMove: Boolean get() = !locked || lockOpen
+}
 
 data class BoardLayout(val placements: List<Placement>, val wires: List<Wire>)
 

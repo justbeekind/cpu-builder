@@ -29,13 +29,13 @@ fun BoardState.toSavedBoard(): SavedBoard = SavedBoard(
 )
 
 /**
- * The saved board as a layout, or null when it no longer fits [level]: a locked preplaced part is missing or
- * has moved, it uses a part the palette does not allow (or more of one than allowed), or it is not a valid board.
+ * The saved board as a layout, or null when it no longer fits [level]: a locked preplaced part is missing
+ * (it may sit at another cell), it uses a part the palette does not allow (or more of one than allowed), or it is not a valid board.
  */
 fun SavedBoard.toBoardLayout(level: Level): BoardLayout? {
     val locked = level.preplaced.filter { it.locked }
-    if (!locked.all { it in parts }) return null
-    val extra = parts.filter { it !in locked }
+    if (!locked.all { fixed -> parts.any { it.id == fixed.id && it.part == fixed.part && it.locked } }) return null
+    val extra = parts.filter { saved -> locked.none { it.id == saved.id } }
     if (extra.any { it.locked }) return null
     val allowed = level.paletteCounts()
     if (extra.groupBy { it.part }.any { (part, placed) -> placed.size > (allowed[part] ?: 0) }) return null

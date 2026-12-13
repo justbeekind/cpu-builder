@@ -58,11 +58,80 @@ class ViewTransformTest {
 
     private val viewport = androidx.compose.ui.geometry.Size(900f, 600f)
 
+    private val alu = edu.uconn.cpubuilder.core.components.Alu()
+
+    private fun at(x: Int, y: Int, id: String = "a") = edu.uconn.cpubuilder.board.Placement(id, edu.uconn.cpubuilder.core.components.Alu(), Cell(x, y))
+
     @Test
-    fun `a small board needs no fitting`() {
-        val placements = listOf(edu.uconn.cpubuilder.board.Placement("a", edu.uconn.cpubuilder.core.components.Alu(), Cell(3, 3)))
-        assertEquals(null, fitPlacements(placements, viewport, 16f))
+    fun `a small board is zoomed in up to 2 and centred with nothing to fit being null`() {
+        val placements = listOf(at(3, 3)) + (1 until SMALL_BOARD_BLOCKS).map { at(3, 3, "p$it") }
+        val placement = placements.first()
+        val view = fitPlacements(placements, viewport, 16f)!!
+        assertEquals(FIT_MAX_ZOOM, view.zoom)
+        val shape = Shapes.of(alu)
+        val centre = view.toPx(3 + shape.width / 2f, 3 + shape.height / 2f)
+        assertEquals(viewport.width / 2, centre.x, 0.01f)
+        assertEquals(viewport.height / 2, centre.y, 0.01f)
         assertEquals(null, fitPlacements(emptyList(), viewport, 16f))
+    }
+
+    @Test
+    fun `a board of fewer than 6 blocks opens no larger than 125 percent`() {
+        val one = fitPlacements(listOf(at(3, 3)), viewport, 16f)!!
+        assertEquals(SMALL_BOARD_FIT_MAX_ZOOM, one.zoom)
+        val five = fitPlacements((1 until SMALL_BOARD_BLOCKS).map { at(3, 3, "p$it") }, viewport, 16f)!!
+        assertEquals(SMALL_BOARD_FIT_MAX_ZOOM, five.zoom)
+        val six = fitPlacements((0 until SMALL_BOARD_BLOCKS).map { at(3, 3, "p$it") }, viewport, 16f)!!
+        assertEquals(FIT_MAX_ZOOM, six.zoom)
+        val large = fitPlacements(listOf(at(0, 0), at(300, 120, "b")), viewport, 16f)!!
+        assertEquals(ViewTransform.MIN_ZOOM, large.zoom, "a large board is still zoomed out as far as it needs")
+    }
+
+    @Test
+    fun `a board that fills the viewport is zoomed in only until its 2 cell margin touches the edges`() {
+        val shape = Shapes.of(alu)
+        val placements = listOf(at(0, 0), at(30, 12, "b")) + (1..4).map { at(4 * it + 4, 2, "c$it") }
+        val view = fitPlacements(placements, viewport, 16f)!!
+        val width = 30 + shape.width + 4
+        val height = 12 + shape.height + 4
+        assertEquals(minOf(viewport.width / (width * 16f), viewport.height / (height * 16f), FIT_MAX_ZOOM), view.zoom, 0.0001f)
+        val left = view.toPx(-2f, -2f)
+        val right = view.toPx(30f + shape.width + 2, 12f + shape.height + 2)
+        assertEquals(true, left.x >= -0.01f && left.y >= -0.01f && right.x <= viewport.width + 0.01f && right.y <= viewport.height + 0.01f)
+        assertEquals(left.x, viewport.width - right.x, 0.01f)
+        assertEquals(left.y, viewport.height - right.y, 0.01f)
+    }
+
+    @Test
+    fun `the fit scales with the pixel size of a cell`() {
+        val placements = listOf(at(3, 3))
+        val one = fitPlacements(placements, viewport, 16f)!!
+        val two = fitPlacements(placements, androidx.compose.ui.geometry.Size(viewport.width * 2, viewport.height * 2), 32f)!!
+        assertEquals(one.zoom, two.zoom, 0.0001f)
+        assertEquals(one.pan.x * 2, two.pan.x, 0.01f)
+    }
+
+    @Test
+    fun `actual size is zoom 1 centred on the circuit`() {
+        val view = actualSizeView(listOf(at(3, 3)), viewport, 16f)
+        val shape = Shapes.of(alu)
+        assertEquals(1f, view.zoom)
+        val centre = view.toPx(3 + shape.width / 2f, 3 + shape.height / 2f)
+        assertEquals(viewport.width / 2, centre.x, 0.01f)
+        assertEquals(viewport.height / 2, centre.y, 0.01f)
+        assertEquals(androidx.compose.ui.geometry.Offset(viewport.width / 2, viewport.height / 2), actualSizeView(emptyList(), viewport, 16f).pan)
+    }
+
+    @Test
+    fun `refitting needs a fit, an untouched view and a change of more than the threshold`() {
+        val fitted = androidx.compose.ui.geometry.Size(900f, 600f)
+        fun refit(now: androidx.compose.ui.geometry.Size, touched: Boolean = false, from: androidx.compose.ui.geometry.Size? = fitted) = shouldRefit(from, now, touched, 8f)
+        assertEquals(true, refit(androidx.compose.ui.geometry.Size(1000f, 600f)))
+        assertEquals(true, refit(androidx.compose.ui.geometry.Size(900f, 580f)))
+        assertEquals(false, refit(androidx.compose.ui.geometry.Size(905f, 604f)))
+        assertEquals(false, refit(androidx.compose.ui.geometry.Size(1000f, 600f), touched = true))
+        assertEquals(false, refit(androidx.compose.ui.geometry.Size(1000f, 600f), from = null))
+        assertEquals(false, refit(androidx.compose.ui.geometry.Size.Zero))
     }
 
     @Test

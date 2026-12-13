@@ -3,7 +3,10 @@ package edu.uconn.cpubuilder.board
 import edu.uconn.cpubuilder.core.circuit.Combinational
 import edu.uconn.cpubuilder.core.circuit.Port
 import edu.uconn.cpubuilder.core.circuit.Signals
+import edu.uconn.cpubuilder.board.variantLabel
+import edu.uconn.cpubuilder.core.components.Adder
 import edu.uconn.cpubuilder.core.components.Catalog
+import edu.uconn.cpubuilder.core.components.Mux
 import edu.uconn.cpubuilder.core.components.Constant
 import edu.uconn.cpubuilder.core.components.ForwardingUnit
 import edu.uconn.cpubuilder.core.components.HazardUnit
@@ -55,7 +58,13 @@ class ShapesTest {
         assertEquals(8 to 10, size("RegisterFile"))
         assertEquals(6 to 9, size("Alu"))
         assertEquals(2 to 6, size("Mux"))
-        assertEquals(5 to 14, size("MainControl"))
+        assertEquals(6 to 4, size("ImmGen"))
+        assertEquals(8 to 4, size("AluControl"))
+        assertEquals(8 to 4, size("AluControlExtended"))
+        assertEquals(9 to 14, size("MainControl"))
+        assertEquals(8 to 18, size("MainControlExtended"))
+        assertEquals(8 to 14, size("InstructionMemory"))
+        assertEquals(8 to 16, size("InstructionMemoryExtended"))
     }
 
     @Test
@@ -118,11 +127,11 @@ class ShapesTest {
         assertEquals(PortAnchor("Out", 2, 5, Side.RIGHT), mux.anchor("Out"))
         assertEquals(PortAnchor("Select", 1, 0, Side.TOP), mux.anchor("Select"))
         val control = shape("MainControlExtended")
-        assertEquals(5 to 18, control.width to control.height)
-        assertEquals(PortAnchor("Jalr", 5, 17, Side.RIGHT, labelInside = true), control.anchor("Jalr"))
-        assertEquals(PortAnchor("ALUOp", 5, 7, Side.RIGHT, labelInside = true), control.anchor("ALUOp"))
+        assertEquals(8 to 18, control.width to control.height)
+        assertEquals(PortAnchor("Jalr", 8, 17, Side.RIGHT, labelInside = true), control.anchor("Jalr"))
+        assertEquals(PortAnchor("ALUOp", 8, 7, Side.RIGHT, labelInside = true), control.anchor("ALUOp"))
         val memory = shape("InstructionMemoryExtended")
-        assertEquals(8 to 14, memory.width to memory.height)
+        assertEquals(8 to 16, memory.width to memory.height)
         assertEquals(PortAnchor("Instruction[12]", 8, 13, Side.RIGHT, labelInside = true), memory.anchor("Instruction[12]"))
     }
 
@@ -204,5 +213,30 @@ class ShapesTest {
         for (part in Catalog.parts.filter { it.create() !is PipelineRegister }) {
             assertFalse(hasCrowdedOutputs(part.create()), part.name)
         }
+    }
+
+    @Test
+    fun everyPartDescribesWhatItDoesInOneSentence() {
+        for (part in Catalog.parts) {
+            val description = Shapes.of(part.create()).description
+            assertTrue(description.isNotBlank() && description.endsWith("."), "${part.name}: '$description'")
+            assertFalse(description.contains("\n"), part.name)
+        }
+        assertEquals("Adds its two inputs.", Shapes.of(Adder()).description)
+        assertEquals("Passes input 1 when Select is 1, otherwise input 0.", Shapes.of(Mux()).description)
+        assertEquals("Holds the address of the current instruction; takes its input on each clock edge.", Shapes.of(Pc()).description)
+        assertEquals("Outputs the fixed value 4.", Shapes.of(Constant(4)).description)
+        assertTrue(Shapes.of(PipelineRegister.idEx()).description.startsWith("Stores its inputs"))
+    }
+
+    @Test
+    fun variantLinesNameWhatTheExtendedPartsAdd() {
+        val shown = Catalog.parts
+        fun label(name: String) = variantLabel(shown.first { it.name == name }, shown)
+        assertEquals("extended (addi, lui, jal, jalr)", label("MainControlExtended"))
+        assertEquals("extended (bne)", label("InstructionMemoryExtended"))
+        assertEquals("extended (xor)", label("AluControlExtended"))
+        assertEquals("with Write", label("PcStall"))
+        assertEquals("write first", label("RegisterFileWriteFirst"))
     }
 }

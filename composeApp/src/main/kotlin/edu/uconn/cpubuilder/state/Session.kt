@@ -11,7 +11,12 @@ data class VerdictView(
     val text: String,
     /** Placement ids to ring in red for the current failure. */
     val failedBlocks: Set<String>,
+    /** For a failed test: the instruction the failure belongs to, as a source line and a program address; null when it has none. */
+    val failure: FailurePoint? = null,
 )
+
+/** Where a failed test points in the program, and the cycle that shows it. */
+data class FailurePoint(val cycle: Int, val line: Int?, val address: Int?)
 
 data class SessionState(
     /** Null in the sandbox. */
@@ -44,6 +49,9 @@ sealed interface SessionEvent {
     data class SelectTest(val index: Int) : SessionEvent
     data object RunTests : SessionEvent
     data object ShowHint : SessionEvent
+
+    /** Opens the failing test at the cycle where the last verdict found the wrong value. */
+    data object ShowFailure : SessionEvent
 
     /** Advances one cell of the control table. */
     data class CycleCell(val row: Int, val column: Int) : SessionEvent

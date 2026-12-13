@@ -32,7 +32,8 @@ import org.jetbrains.skia.EncodedImageFormat
 
 private const val WINDOW_WIDTH = 1400
 private const val WINDOW_HEIGHT = 900
-private const val BAR_Y = 24f
+private val DOCK_FROM_BOTTOM = WorkbenchLayout.dockHeight.value + WorkbenchLayout.statusStripHeight.value
+private val BAR_Y = WorkbenchLayout.topBarHeight.value / 2
 
 class RunWorkbenchTest {
     private val holder = BoardStateHolder()
@@ -67,7 +68,7 @@ class RunWorkbenchTest {
         }
     }
 
-    private fun fromRight(label: String) = Offset(WINDOW_WIDTH - WorkbenchLayout.rightButtonCenterFromRight(label), BAR_Y)
+    private fun fromRight(label: String) = Offset(WorkbenchLayout.buttonCenterX(label, false, WINDOW_WIDTH.toFloat()), BAR_Y)
 
     private val loadButton get() = fromRight(WorkbenchLayout.LOAD)
 
@@ -83,11 +84,11 @@ class RunWorkbenchTest {
     private val clearButton get() = fromRight("Clear board")
     private val stepButton get() = fromRight("Step")
     private val stepBackButton get() = fromRight("Step back")
-    private val resetButton get() = fromRight("Reset")
-    private val undoButton = Offset(WorkbenchLayout.leftButtonCenterX("Undo"), BAR_Y)
+    private val resetButton get() = fromRight(WorkbenchLayout.RESTART)
+    private val undoButton = Offset(WorkbenchLayout.buttonCenterX("Undo", false, WINDOW_WIDTH.toFloat()), BAR_Y)
     private val registersTab = Offset(
-        WorkbenchLayout.DOCK_REGISTERS_TAB_CENTER_X.toFloat(),
-        WINDOW_HEIGHT - 230f + 16f,
+        WorkbenchLayout.dockTabCenterX("Registers"),
+        WINDOW_HEIGHT - DOCK_FROM_BOTTOM + 16f,
     )
 
     private fun place(type: String, x: Int, y: Int) = holder.send(BoardEvent.PlaceComponent(type, Cell(x, y)))
@@ -197,7 +198,7 @@ class RunWorkbenchTest {
     private fun editorPixels(): IntArray {
         val bitmap = Bitmap.makeFromImage(frame())
         val x0 = 12
-        val y0 = WINDOW_HEIGHT - 230 + 44
+        val y0 = (WINDOW_HEIGHT - DOCK_FROM_BOTTOM + 44).toInt()
         return IntArray(600 * 60) { bitmap.getColor(x0 + it % 600, y0 + it / 600) }
     }
 
@@ -223,9 +224,9 @@ class RunWorkbenchTest {
         click(stepButton)
         assertEquals(0, runState.cycle)
         val bitmap = Bitmap.makeFromImage(frame())
-        val banner = bitmap.getColor(1000, 48 + 5)
-        assertEquals(0xFF, (banner shr 16) and 0xFF)
-        assertEquals(0x6B, (banner shr 8) and 0xFF)
+        val banner = bitmap.getColor(1000, WorkbenchLayout.topBarHeight.value.toInt())
+        assertEquals(0xF2, (banner shr 16) and 0xFF)
+        assertEquals(0x6D, (banner shr 8) and 0xFF)
         screenshot("wiring-error")
     }
 

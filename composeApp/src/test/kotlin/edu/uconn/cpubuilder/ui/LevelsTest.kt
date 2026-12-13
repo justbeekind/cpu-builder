@@ -25,6 +25,8 @@ import edu.uconn.cpubuilder.state.RunStateHolder
 import edu.uconn.cpubuilder.state.Screen
 import edu.uconn.cpubuilder.state.remaining
 import edu.uconn.cpubuilder.ui.board.FIXED_PART_MESSAGE
+import edu.uconn.cpubuilder.ui.board.LOCKED_PART_MESSAGE
+import edu.uconn.cpubuilder.ui.board.ViewTransform
 import edu.uconn.cpubuilder.ui.levels.ContractCardLayout
 import edu.uconn.cpubuilder.ui.levels.ContractPanelLayout
 import edu.uconn.cpubuilder.ui.levels.LevelSelectLayout
@@ -35,6 +37,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -45,8 +48,9 @@ import org.jetbrains.skia.EncodedImageFormat
 
 private const val WIDTH = 1400
 private const val HEIGHT = 900
-private const val BAR_Y = 24f
-private val boardOrigin = Offset(190f, 48f)
+private val DOCK_FROM_BOTTOM = WorkbenchLayout.dockHeight.value + WorkbenchLayout.statusStripHeight.value
+private val BAR_Y = WorkbenchLayout.topBarHeight.value / 2
+private val boardOrigin = Offset(WorkbenchLayout.partsWidth.value, WorkbenchLayout.topBarHeight.value)
 
 class LevelsTest {
     private val store = SaveStore(Files.createTempDirectory("cpu-builder-ui").resolve("save.json"))
@@ -71,6 +75,12 @@ class LevelsTest {
     private val board get() = ws.board.state.value
     private val session get() = ws.session!!.state.value
     private val run get() = ws.run.state.value
+
+    /** The pixel tables here assume 16 px per cell with no pan, which is not where a level opens (fitted). */
+    private fun defaultView() {
+        ws.ui.apply(ViewTransform())
+        frame()
+    }
 
     private fun frame() = scene.render(clock.also { clock += 16_000_000 }).let { scene.render(clock) }
 
@@ -112,7 +122,10 @@ class LevelsTest {
 
     private fun boardPx(x: Float, y: Float) = Offset(boardOrigin.x + 16 * x, boardOrigin.y + 16 * y)
 
-    private fun partRow(index: Int) = Offset(100f, 48f + 44 * index + 22)
+    private fun partRow(type: String): Offset {
+        frame()
+        return ws.ui.partRowCenters.getValue(type)
+    }
 
     private fun portPx(id: String, port: String): Offset {
         val cell = portCell(board.placements.getValue(id), port)
@@ -127,7 +140,7 @@ class LevelsTest {
     private val startWork get() = ContractCardLayout.startWork(window)
     private val runTests = Offset(
         WIDTH - ContractPanelLayout.WIDTH + ContractPanelLayout.RUN_TESTS_X,
-        HEIGHT - 230f - ContractPanelLayout.RUN_TESTS_FROM_BOTTOM,
+        HEIGHT - DOCK_FROM_BOTTOM - ContractPanelLayout.RUN_TESTS_FROM_BOTTOM,
     )
 
     private fun openFetch() {
@@ -138,12 +151,13 @@ class LevelsTest {
     private fun startFetchWork() {
         openFetch()
         click(startWork)
+        defaultView()
         assertFalse(session.contractOpen)
     }
 
     private fun solveFetchByHand() {
-        drag(partRow(0), boardPx(34f, 6f))
-        drag(partRow(1), boardPx(34f, 16f))
+        drag(partRow("Adder"), boardPx(34f, 6f))
+        drag(partRow("Constant"), boardPx(34f, 16f))
         assertEquals(setOf("pc", "instructionMemory", "adder1", "constant1"), board.placements.keys)
         wire("pc.Out", "instructionMemory.Read address")
         wire("pc.Out", "adder1.A")
@@ -194,8 +208,8 @@ class LevelsTest {
             (boardOrigin.x + 16 * (pc.origin.x - 0.5f)).toInt(),
             (boardOrigin.y + 16 * (pc.origin.y + Shapes.of(pc.component).height / 2f)).toInt(),
         )
-        assertEquals(0xFF, (ring shr 16) and 0xFF)
-        assertEquals(0x6B, (ring shr 8) and 0xFF)
+        assertEquals(0xF2, (ring shr 16) and 0xFF)
+        assertEquals(0x6D, (ring shr 8) and 0xFF)
     }
 
     @Test
@@ -226,23 +240,41 @@ class LevelsTest {
     }
 
     @Test
-    fun `a locked block ignores right click and drag`() {
+    fun `a locked block ignores right click and a drag while its lock is closed`() {
         startFetchWork()
         val pc = board.placements.getValue("pc")
         val middle = boardPx(pc.origin.x + Shapes.of(pc.component).width / 2f, pc.origin.y + Shapes.of(pc.component).height / 2f)
         click(middle, secondary = true)
         assertEquals(setOf("pc", "instructionMemory"), board.placements.keys)
         assertEquals(FIXED_PART_MESSAGE, ws.ui.message)
+        ws.ui.message = null
         drag(middle, middle + Offset(0f, 96f))
         assertEquals(Cell(3, 15), board.placements.getValue("pc").origin)
+        assertEquals(LOCKED_PART_MESSAGE, ws.ui.message)
         assertFalse(board.canUndo)
         screenshot("locked-block")
     }
 
-    private fun rowBrightness(index: Int): Long {
+    @Test
+    fun `a block with an open lock drags like any other and right click still cannot remove it`() {
+        startFetchWork()
+        ws.board.send(BoardEvent.ToggleLock("pc"))
+        val pc = board.placements.getValue("pc")
+        val middle = boardPx(pc.origin.x + Shapes.of(pc.component).width / 2f, pc.origin.y + Shapes.of(pc.component).height / 2f)
+        ws.ui.message = null
+        drag(middle, middle + Offset(0f, 96f))
+        assertEquals(Cell(3, 21), board.placements.getValue("pc").origin)
+        assertNull(ws.ui.message)
+        click(middle + Offset(0f, 96f), secondary = true)
+        assertTrue("pc" in board.placements)
+        assertEquals(FIXED_PART_MESSAGE, ws.ui.message)
+    }
+
+    private fun rowBrightness(type: String): Long {
         val bitmap = Bitmap.makeFromImage(frame())
         var sum = 0L
-        for (y in 48 + 44 * index until 48 + 44 * (index + 1)) for (x in 0 until 190) {
+        val centre = partRow(type).y.toInt()
+        for (y in centre - 13..centre + 13) for (x in 0 until WorkbenchLayout.partsWidth.value.toInt()) {
             val c = bitmap.getColor(x, y)
             sum += ((c shr 16) and 0xFF) + ((c shr 8) and 0xFF) + (c and 0xFF)
         }
@@ -252,11 +284,11 @@ class LevelsTest {
     @Test
     fun `the parts budget stops a second adder`() {
         startFetchWork()
-        val before = rowBrightness(0)
-        drag(partRow(0), boardPx(34f, 6f))
+        val before = rowBrightness("Adder")
+        drag(partRow("Adder"), boardPx(34f, 6f))
         assertEquals(0, board.remaining("Adder"))
-        assertTrue(rowBrightness(0) < before)
-        drag(partRow(0), boardPx(34f, 24f))
+        assertTrue(rowBrightness("Adder") < before)
+        drag(partRow("Adder"), boardPx(34f, 24f))
         assertEquals(setOf("pc", "instructionMemory", "adder1"), board.placements.keys)
         assertEquals(1, board.remaining("Constant"))
     }
@@ -271,6 +303,7 @@ class LevelsTest {
         click(sumCard)
         assertEquals(Screen.Playing("3-4-sum-array"), app.state.value.screen)
         click(startWork)
+        defaultView()
         ws.run.send(RunEvent.LoadProgram(levels.first { it.id == "3-4-sum-array" }.program!!.solution))
         click(runTests)
         assertIs<Verdict.Pass>(session.result?.verdict)
@@ -285,7 +318,7 @@ class LevelsTest {
         scene = ImageComposeScene(WIDTH, HEIGHT, Density(1f)) { App(holder, WorkbenchUi(), run, start = Screen.Sandbox) }
         holder.send(BoardEvent.Load(lectureDatapathLayout()))
         frame()
-        click(Offset(WIDTH - WorkbenchLayout.rightButtonCenterFromRight(WorkbenchLayout.RUN), BAR_Y))
+        click(Offset(WorkbenchLayout.buttonCenterX(WorkbenchLayout.RUN, false, WIDTH.toFloat()), BAR_Y))
         assertTrue(run.state.value.halted)
         assertFalse(run.state.value.running)
         assertEquals(45, run.state.value.machine.registers!![9])
@@ -294,8 +327,8 @@ class LevelsTest {
     @Test
     fun `leaving a level saves the board`() {
         startFetchWork()
-        drag(partRow(0), boardPx(34f, 6f))
-        click(Offset(WorkbenchLayout.leftButtonCenterX(WorkbenchLayout.LEVELS, levelMode = true), BAR_Y))
+        drag(partRow("Adder"), boardPx(34f, 6f))
+        click(Offset(WorkbenchLayout.buttonCenterX(WorkbenchLayout.LEVELS, true, WIDTH.toFloat()), BAR_Y))
         assertEquals(Screen.LevelSelect, app.state.value.screen)
         openFetch()
         assertTrue("adder1" in board.placements)
@@ -306,7 +339,7 @@ class LevelsTest {
     fun `back to levels reloads progress`() {
         app.send(AppEvent.OpenSandbox)
         frame()
-        click(Offset(WorkbenchLayout.leftButtonCenterX(WorkbenchLayout.LEVELS), BAR_Y))
+        click(Offset(WorkbenchLayout.buttonCenterX(WorkbenchLayout.LEVELS, false, WIDTH.toFloat()), BAR_Y))
         assertEquals(Screen.LevelSelect, app.state.value.screen)
     }
 }

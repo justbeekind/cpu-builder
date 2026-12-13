@@ -43,6 +43,7 @@ class RunStateHolder(
     private var speed = 4
     private var autoRun: Job? = null
     private var notice: String? = null
+    private var programReset: String? = null
 
     private val mutableState = MutableStateFlow(snapshot())
     val state: StateFlow<RunState> = mutableState
@@ -58,6 +59,7 @@ class RunStateHolder(
         return when (val result = assemble(text)) {
             is AssemblyResult.Failure -> {
                 assemblyErrors = result.errors
+                stopRunning()
                 false
             }
             is AssemblyResult.Success -> {
@@ -86,7 +88,7 @@ class RunStateHolder(
         publish()
     }
 
-    private fun snapshot(): RunState {
+    private fun snapshot(advance: Advance = Advance.None): RunState {
         val run = run
         val current = run?.get(cycle)
         val windowStart = maxOf(0, cycle + 1 - DIAGRAM_WINDOW)
@@ -108,19 +110,42 @@ class RunStateHolder(
             stagesFrom = windowStart,
             pipeline = run?.pipeline ?: PipelineStatus.None,
             notice = notice,
+            advance = advance,
+            programReset = programReset,
         )
     }
 
-    private fun publish() {
-        mutableState.value = snapshot()
+    private fun publish(advance: Advance = Advance.None) {
+        mutableState.value = snapshot(advance)
     }
 
     fun send(event: RunEvent) {
         when (event) {
-            is RunEvent.EditProgram -> edit(event.source)
+            is RunEvent.EditProgram -> {
+                programReset = null
+                edit(event.source)
+            }
             is RunEvent.LoadProgram -> {
+                programReset = null
                 programVersion++
                 edit(event.source)
+            }
+            is RunEvent.ResetProgram -> {
+                if (source == event.starter) return
+                val previous = source
+                programVersion++
+                programReset = previous
+                edit(event.starter)
+            }
+            RunEvent.UndoProgramReset -> {
+                val previous = programReset ?: return
+                programReset = null
+                programVersion++
+                edit(previous)
+            }
+            RunEvent.DismissProgramReset -> {
+                programReset = null
+                publish()
             }
 
             RunEvent.Step -> step()
@@ -129,7 +154,7 @@ class RunStateHolder(
                 if (cycle == 0) return
                 stopRunning()
                 cycle--
-                publish()
+                publish(Advance.Manual)
             }
 
             RunEvent.Reset -> {
@@ -164,16 +189,16 @@ class RunStateHolder(
         }
     }
 
-    private fun step() {
+    private fun step(advance: Advance = Advance.Manual) {
         val run = run ?: return
-        if (run.isHalted(cycle)) return
+        if (assemblyErrors.isNotEmpty() || run.isHalted(cycle)) return
         cycle++
-        publish()
+        publish(advance)
     }
 
     private fun startRunning() {
         val run = run ?: return
-        if (running || run.isHalted(cycle) || run[cycle].machine.pc == null) return
+        if (assemblyErrors.isNotEmpty() || running || run.isHalted(cycle) || run[cycle].machine.pc == null) return
         val limit = cycle + RUN_LIMIT
         running = true
         notice = null
@@ -181,7 +206,7 @@ class RunStateHolder(
         autoRun = scope.launch {
             while (true) {
                 tick(1000L / speed)
-                step()
+                step(Advance.Auto)
                 if (run.isHalted(cycle) || run[cycle].machine.pc == null) break
                 if (cycle >= limit) {
                     if (run.pipeline !is PipelineStatus.Incomplete) notice = RUN_LIMIT_NOTICE
