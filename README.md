@@ -23,9 +23,19 @@ There is also a sandbox with every part and four ready-made processors (lecture 
 - Step, step back, or run at up to 64 cycles per second. Every wire shows its current value.
 - Write assembly in the Program tab (RARS-style syntax). The Registers tab shows machine state, and the Pipeline tab draws the multi-cycle pipeline diagram from the lectures.
 - Right-click deletes; `Ctrl+Z` and `Ctrl+Y` undo and redo.
+- Parts that a level puts on the board are locked. Select one and press `L` (or use "Unlock to move" on its card) to open its lock and drag it somewhere else. A level's own parts cannot be deleted.
 - Progress is saved automatically to `~/.cpu-builder/save.json`.
 
 Signal names, control tables, and ALU operation codes match the course lectures.
+
+## Unlock every level
+
+A level opens when the one before it is completed. To open all 20 at once, for grading or a demo:
+
+- Press `Ctrl+Shift+U` on the level select screen. Press it again to go back to normal.
+- Or start the game with the environment variable `CPUBUILDER_UNLOCK_ALL=1`, for example `CPUBUILDER_UNLOCK_ALL=1 ./gradlew :composeApp:run`. The JVM property `-Dcpubuilder.unlockAll=true` does the same.
+
+Neither changes the save file: saved progress is kept, and completing a level still records its score.
 
 ## Run it
 
@@ -43,7 +53,17 @@ On Windows use `gradlew.bat` instead of `./gradlew`.
 ./gradlew :composeApp:packageDistributionForCurrentOS
 ```
 
-This produces an installer with Java bundled, for the system it is run on: `.msi` on Windows, `.deb` on Linux, `.dmg` on macOS. The file lands under `composeApp/build/compose/binaries/`. An installer for one system cannot be built on another.
+This produces an installer with Java bundled, so the player needs no JDK. It is built for the system the command runs on, and an installer for one system cannot be built on another.
+
+| System | File | Folder under `composeApp/build/compose/binaries/main/` | Needs |
+| --- | --- | --- | --- |
+| Windows | `.msi` | `msi/` | Nothing extra; the build downloads the WiX toolset |
+| Linux (Debian, Ubuntu) | `.deb` | `deb/` | `dpkg` and `fakeroot` (`sudo apt install fakeroot`) |
+| macOS | `.dmg` | `dmg/` | Xcode command line tools |
+
+To install: double-click the `.msi` or `.dmg`; on Linux run `sudo apt install ./<file>.deb`, which puts the game in `/opt/cpu-builder` (start it with `/opt/cpu-builder/bin/cpu-builder`).
+
+For a runnable folder without an installer, use `./gradlew :composeApp:createDistributable`; the app lands in `composeApp/build/compose/binaries/main/app/`.
 
 ## Project layout
 
