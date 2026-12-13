@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import edu.uconn.cpubuilder.PREFS_NODE_PATH
 import java.util.prefs.Preferences
 
 val SCALE_STEPS = listOf(100, 125, 150, 200)
@@ -34,7 +35,7 @@ interface ScalePreference {
     fun store(percent: Int)
 }
 
-class PrefsScalePreference(private val node: Preferences = Preferences.userRoot().node("edu/uconn/cpubuilder")) : ScalePreference {
+class PrefsScalePreference(private val node: Preferences = Preferences.userRoot().node(PREFS_NODE_PATH)) : ScalePreference {
     override fun load(): Int? = node.getInt(KEY, 0).takeIf { it in SCALE_STEPS }
 
     override fun store(percent: Int) {

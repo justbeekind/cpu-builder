@@ -13,6 +13,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import edu.uconn.cpubuilder.game.progress.SaveStore
 import edu.uconn.cpubuilder.state.AppEvent
 import edu.uconn.cpubuilder.state.AppStateHolder
 import edu.uconn.cpubuilder.state.unlockAllRequested
@@ -38,6 +39,7 @@ import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.launch
+import kotlin.system.exitProcess
 
 /** The custom frame is on unless the JVM property `cpubuilder.frame` or the environment variable `CPUBUILDER_FRAME` is `native`; the environment variable is the one that reaches the app through `./gradlew :composeApp:run`. */
 private val customFrame = useCustomFrame(System.getProperty("cpubuilder.frame"), System.getenv("CPUBUILDER_FRAME"))
@@ -45,7 +47,18 @@ private val customFrame = useCustomFrame(System.getProperty("cpubuilder.frame"),
 /** Every level is open when the JVM property `cpubuilder.unlockAll` or the environment variable `CPUBUILDER_UNLOCK_ALL` asks for it; the environment variable is the one that reaches the app through `./gradlew :composeApp:run`. */
 private val unlockAll = unlockAllRequested(System.getProperty("cpubuilder.unlockAll"), System.getenv("CPUBUILDER_UNLOCK_ALL"))
 
-fun main() = application {
+fun main(args: Array<String>) {
+    if (DELETE_USER_DATA_FLAG in args) {
+        val saveDir = SaveStore.defaultPath().parent
+        val removal = deleteUserData(saveDir)
+        println(if (removal.saveRemoved) "Removed saved progress: $saveDir" else "Could not remove saved progress: $saveDir")
+        println(if (removal.settingsRemoved) "Removed settings: $PREFS_NODE_PATH" else "Could not remove settings: $PREFS_NODE_PATH")
+        exitProcess(if (removal.complete) 0 else 1)
+    }
+    runApp()
+}
+
+private fun runApp() = application {
     val current = remember { CurrentWorkspace() }
     val app = remember { AppStateHolder(allUnlocked = unlockAll) }
     val scope = rememberCoroutineScope()

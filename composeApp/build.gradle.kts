@@ -37,6 +37,12 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "cpu-builder"
             packageVersion = "1.0.0"
+            appResourcesRootDir.set(project.layout.projectDirectory.dir("packaging"))
+
+            windows {
+                // Must never change: it lets a newer .msi replace an older install instead of sitting beside it.
+                upgradeUuid = "af719e95-9cb2-41f1-a1ab-5ed0a72793bb"
+            }
         }
     }
 }

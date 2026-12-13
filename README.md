@@ -63,6 +63,27 @@ This produces an installer with Java bundled, so the player needs no JDK. It is 
 
 To install: double-click the `.msi` or `.dmg`; on Linux run `sudo apt install ./<file>.deb`, which puts the game in `/opt/cpu-builder` (start it with `/opt/cpu-builder/bin/cpu-builder`).
 
+## Uninstall
+
+The installed game carries its own uninstaller. It deletes your saved progress and settings, then removes the program.
+
+| System | How to run it |
+| --- | --- |
+| Windows | Open the install folder (by default `C:\Program Files\cpu-builder`), then `app\resources`, and double-click `uninstall.cmd` |
+| Linux | `sh /opt/cpu-builder/lib/app/resources/uninstall.sh` (as yourself, not with `sudo`; it asks for the password when it needs it) |
+| macOS | In Terminal: `bash /Applications/cpu-builder.app/Contents/app/resources/uninstall.command` |
+
+Removing the game the usual way (Settings, then Apps on Windows; `sudo apt remove cpu-builder` on Linux; dragging the app to the Trash on macOS) also works, but leaves the saved progress and settings behind. To delete only those and keep the game, start it once with `--delete-user-data` (from the source tree: `./gradlew :composeApp:run --args="--delete-user-data"`). The uninstaller cleans up for the user who runs it; other accounts on the same computer keep their own progress.
+
+For now only the Linux uninstaller has been tried. The Windows and macOS scripts are written but have not been run on those systems yet; if one fails, remove the game the usual way and delete the two items in the table below by hand.
+
+What the game keeps outside its install folder:
+
+| What | Where |
+| --- | --- |
+| Saved progress | `.cpu-builder` in your home folder |
+| UI scale and "Reduce motion" | Java's per-user settings store, entry `edu/uconn/cpubuilder`: the registry under `HKEY_CURRENT_USER\Software\JavaSoft\Prefs` on Windows, `~/.java/.userPrefs` on Linux, `~/Library/Preferences/com.apple.java.util.prefs.plist` on macOS |
+
 For a runnable folder without an installer, use `./gradlew :composeApp:createDistributable`; the app lands in `composeApp/build/compose/binaries/main/app/`.
 
 ## Project layout

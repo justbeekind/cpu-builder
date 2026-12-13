@@ -6,6 +6,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import edu.uconn.cpubuilder.PREFS_NODE_PATH
 import java.util.prefs.Preferences
 
 /** Where the chosen motion level is kept between runs. Only [MotionLevel.Full] and [MotionLevel.Reduced] are ever stored. */
@@ -14,7 +15,7 @@ interface MotionPreference {
     fun store(level: MotionLevel)
 }
 
-class PrefsMotionPreference(private val node: Preferences = Preferences.userRoot().node("edu/uconn/cpubuilder")) : MotionPreference {
+class PrefsMotionPreference(private val node: Preferences = Preferences.userRoot().node(PREFS_NODE_PATH)) : MotionPreference {
     override fun load(): MotionLevel? = node.get(KEY, null)?.let { name -> listOf(MotionLevel.Full, MotionLevel.Reduced).firstOrNull { it.name == name } }
 
     override fun store(level: MotionLevel) {

@@ -114,4 +114,19 @@ class SaveStoreTest {
         assertFalse(SaveStore(notADirectory.resolve("save.json")).save(SaveFile()))
         assertTrue(Files.isRegularFile(notADirectory))
     }
+
+    @Test
+    fun `deleteAll removes the folder with everything in it`() {
+        val folder = Files.createDirectory(directory.resolve("cpu-builder"))
+        Files.writeString(folder.resolve("save.json"), "{}")
+        Files.writeString(folder.resolve("save.json.bad"), "junk")
+        Files.writeString(Files.createDirectory(folder.resolve("sub")).resolve("x"), "x")
+        assertTrue(SaveStore.deleteAll(folder))
+        assertFalse(Files.exists(folder))
+    }
+
+    @Test
+    fun `deleteAll on a missing folder succeeds`() {
+        assertTrue(SaveStore.deleteAll(directory.resolve("nothing-here")))
+    }
 }

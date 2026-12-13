@@ -7,7 +7,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.IOException
+import java.io.UncheckedIOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
@@ -73,6 +75,20 @@ class SaveStore(private val file: Path = defaultPath()) {
 
     companion object {
         fun defaultPath(): Path = Path.of(System.getProperty("user.home"), ".cpu-builder", "save.json")
+
+        /** Deletes the save folder and everything in it; returns false when something could not be removed. A missing folder counts as success. */
+        fun deleteAll(dir: Path = defaultPath().parent): Boolean {
+            return try {
+                if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.walk(dir).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
+                }
+                true
+            } catch (e: IOException) {
+                false
+            } catch (e: UncheckedIOException) {
+                false
+            }
+        }
     }
 }
 
